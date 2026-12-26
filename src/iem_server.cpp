@@ -648,6 +648,10 @@ bool ChronoIemServer::start_network(uint16_t audio_port, uint16_t ctrl_port) {
         stop_network();
         return false;
     }
+#if !defined(_WIN32)
+    struct timeval rtv{ 0, 50000 }; /* 50 ms poll so stop_network() joins cleanly on Linux */
+    ::setsockopt(static_cast<int>(ctrl_sock_), SOL_SOCKET, SO_RCVTIMEO, &rtv, sizeof(rtv));
+#endif
 
     /* Configure WMM Voice (AC_VO, DSCP EF 46 = TOS 0xB8) */
     int tos = 0xB8;
@@ -692,6 +696,7 @@ void ChronoIemServer::stop_network() {
 #if defined(_WIN32)
         ::closesocket(static_cast<SOCKET>(ctrl_sock_));
 #else
+        ::shutdown(static_cast<int>(ctrl_sock_), SHUT_RDWR);
         ::close(static_cast<int>(ctrl_sock_));
 #endif
         ctrl_sock_ = -1;
@@ -748,7 +753,14 @@ void ChronoIemServer::ctrl_thread_main() {
         socklen_t slen = sizeof(src);
         const int n = ::recvfrom(static_cast<int>(ctrl_sock_), reinterpret_cast<char *>(buf),
                                  static_cast<int>(sizeof(buf)), 0, reinterpret_cast<sockaddr *>(&src), &slen);
-        if (n <= 0) break;
+        if (n <= 0) {
+#if !defined(_WIN32)
+            if (net_running_.load(std::memory_order_acquire) && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+                continue;
+            }
+#endif
+            break;
+        }
         reply.clear();
         if (handle_control_packet(buf, static_cast<size_t>(n), src.sin_addr.s_addr, ntohs(src.sin_port),
                                   mono_now_ns(), &reply) && !reply.empty()) {
