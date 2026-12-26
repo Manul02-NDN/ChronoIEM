@@ -11,10 +11,10 @@ targets:
     platform: iOS
     deploymentTarget: "16.0"
     sources:
-      - path: ChronoIEMApp.swift
-      - path: iem_ios_remoteio.mm
+      - path: ChronoIEMMonitor/ChronoIEMApp.swift
+      - path: ChronoIEMMonitor/iem_ios_remoteio.mm
       - path: ../../src/iem_client.cpp
-      - path: PrivacyInfo.xcprivacy
+      - path: ChronoIEMMonitor/PrivacyInfo.xcprivacy
         buildPhase: resources
     settings:
       base:

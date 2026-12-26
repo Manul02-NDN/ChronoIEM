@@ -76,14 +76,14 @@ jobs:
             -Iinclude -Isrc -c src/iem_client.cpp -o build_ios/iem_client.o
           xcrun --sdk iphoneos clang++ -std=c++20 -ObjC++ -fobjc-arc -O3 -arch arm64 -miphoneos-version-min=16.0 \
             -isysroot "$IOS_SDK" -Wall -Wextra -Werror \
-            -Iinclude -Isrc -c mobile/ios/iem_ios_remoteio.mm -o build_ios/iem_ios_remoteio.o
+            -Iinclude -Isrc -c mobile/ios/ChronoIEMMonitor/iem_ios_remoteio.mm -o build_ios/iem_ios_remoteio.o
           ar rcs build_ios/libchrono_iem_ios.a build_ios/iem_client.o build_ios/iem_ios_remoteio.o
           bash scripts/verify_ios_appstore_purity.sh build_ios/libchrono_iem_ios.a
       - name: Typecheck & Compile iOS SwiftUI App (arm64-apple-ios16.0-simulator)
         run: |
           SIM_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
           xcrun --sdk iphonesimulator swiftc -typecheck -target arm64-apple-ios16.0-simulator \
-            -sdk "$SIM_SDK" mobile/ios/ChronoIEMApp.swift
+            -sdk "$SIM_SDK" mobile/ios/ChronoIEMMonitor/ChronoIEMApp.swift
           echo "[PASS] iOS SwiftUI ChronoIEMApp.swift compiled with 0 errors"
       - name: Package iOS XcodeGen Source Bundle
         run: |

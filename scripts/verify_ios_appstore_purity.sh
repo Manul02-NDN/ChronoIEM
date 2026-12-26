@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-PRIVACY="$ROOT_DIR/mobile/ios/PrivacyInfo.xcprivacy"
+PRIVACY="$ROOT_DIR/mobile/ios/ChronoIEMMonitor/PrivacyInfo.xcprivacy"
 
 if [[ ! -f "$PRIVACY" ]]; then
     echo "[FAIL] Missing PrivacyInfo.xcprivacy at $PRIVACY" >&2
