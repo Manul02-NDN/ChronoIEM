@@ -175,7 +175,9 @@ public:
     }
 
 private:
+#ifdef _WIN32
     void            *hmap_ = nullptr;
+#endif
     IemShm256Layout *view_ = nullptr;
     bool             writable_ = false;
     uint64_t         last_read_seq_ = 0u;

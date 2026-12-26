@@ -38,6 +38,7 @@ int main() {
     using namespace chrono::iem;
     using namespace chrono::iem::hub;
 
+#ifdef _WIN32
     /* 1. 256-ch Shared Memory Bridge (Producer -> Read-Only Consumer, max_err == 0, rt_alloc == 0) */
     ChronoIemShmBridge prod, cons;
     const std::wstring seg_name = L"Local\\ChronoIEM_Input256_Test_v2";
@@ -97,6 +98,7 @@ int main() {
                      max_err, static_cast<unsigned long long>(rt_allocs));
         return 1;
     }
+#endif
 
     /* 2. .iemshow Persistent Session Round-Trip for all 16 Musician Buses */
     IemShowState show;
