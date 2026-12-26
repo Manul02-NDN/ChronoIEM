@@ -26,16 +26,23 @@ extern "C" {
 
 #define CMON2_MAX_BUSES            16u
 #define CMON2_MAX_CHANNELS         256u
-#define CMON2_MAX_FRAME_SAMPLES    48u   /* 32 smp (0.67 ms) or 48 smp (1.00 ms) @ 48 kHz */
-#define CMON2_MAX_AUDIO_PAYLOAD    288u  /* 48 stereo * 24-bit packed = 288 B; total pkt = 312 B < 320 B */
+#define CMON2_MAX_FRAME_SAMPLES    48u   /* 16 (0.333 ms), 24 (0.500 ms), 32 (0.667 ms), or 48 (1.000 ms) @ 48 kHz */
+#define CMON2_MAX_AUDIO_PAYLOAD    344u  /* Primary + optional Twin-Tail (T-1, T-2) <= 344 B; total UDP <= 376 B < 380 B */
 #define CMON2_AUDIO_HEADER_BYTES   24u
-#define CMON2_MAX_AUDIO_PACKET     (CMON2_AUDIO_HEADER_BYTES + CMON2_MAX_AUDIO_PAYLOAD)
+#define CMON2_MAX_AUDIO_PACKET     (CMON2_AUDIO_HEADER_BYTES + 8u + CMON2_MAX_AUDIO_PAYLOAD)
 
 /* Audio packet flags */
-#define CMON2_FLAG_TALKBACK_DUCK   (1u << 0)
-#define CMON2_FLAG_MICRO_DUP_05MS  (1u << 1)
-#define CMON2_FLAG_XOR_FEC_PARITY  (1u << 2)
-#define CMON2_FLAG_LATENCY_PROBE   (1u << 3)
+#define CMON2_FLAG_TALKBACK_DUCK    (1u << 0)
+#define CMON2_FLAG_MICRO_DUP_05MS   (1u << 1)
+#define CMON2_FLAG_XOR_FEC_PARITY   (1u << 2)
+#define CMON2_FLAG_LATENCY_PROBE    (1u << 3)
+#define CMON2_FLAG_TWIN_TAIL_EMBEDDED (1u << 4) /* In-packet T-1 (-0.5ms) & T-2 (-1.0ms) ADPCM recovery tails */
+
+/* ASRC filter mode */
+typedef enum Cmon2AsrcMode {
+    IEM_ASRC_QUALITY_32TAP = 0, /* 256x32-tap Kaiser-Sinc (15.5 smp = 0.323 ms group delay) */
+    IEM_ASRC_TURBO_8TAP    = 1  /* 256x8-tap  Kaiser-Sinc ( 3.5 smp = 0.073 ms group delay, THD+N > 95 dB) */
+} Cmon2AsrcMode;
 
 /* Zero-lookahead audio codecs */
 typedef enum Cmon2CodecId {
@@ -147,7 +154,7 @@ typedef struct Cmon2PersonalDspPayload {
 #ifdef __cplusplus
 static_assert(sizeof(Cmon2AudioHeader) == 24u, "Cmon2AudioHeader must be 24 bytes");
 static_assert(sizeof(Cmon2RadioHeartbeat) == 24u, "Cmon2RadioHeartbeat must be 24 bytes");
-static_assert(sizeof(Cmon2AudioPacket) <= 320u, "Cmon2AudioPacket must fit in single Wi-Fi 6 OFDMA slot (<= 320 B)");
+static_assert(sizeof(Cmon2AudioPacket) <= 380u, "Cmon2AudioPacket must fit in <= 380 B Wi-Fi 6 OFDMA slot");
 #endif
 
 #ifdef __cplusplus

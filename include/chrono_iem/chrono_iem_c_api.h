@@ -43,6 +43,8 @@ ChronoIemClientHandle *chrono_iem_client_create(uint32_t sample_rate,
 void chrono_iem_client_destroy(ChronoIemClientHandle *h);
 
 void chrono_iem_client_set_profile(ChronoIemClientHandle *h, Cmon2LatencyProfile profile);
+void chrono_iem_client_set_asrc_mode(ChronoIemClientHandle *h, Cmon2AsrcMode mode);
+void chrono_iem_client_set_target_fill(ChronoIemClientHandle *h, uint32_t target_smp, uint32_t max_cap_smp);
 void chrono_iem_client_set_dac_hw_ms(ChronoIemClientHandle *h, float dac_hw_ms);
 void chrono_iem_client_set_headphone_status(ChronoIemClientHandle *h, Cmon2HeadphoneStatus st);
 

@@ -116,13 +116,44 @@ int ChronoIemClient::ingest_packet(const uint8_t *packet_bytes, size_t packet_le
     slot.frames  = hdr.frame_samples;
     std::memcpy(slot.payload, payload, hdr.payload_bytes);
 
+    /* Direct-in-Callback In-Packet Twin-Tail (D=1, D=2) recovery:
+     * If packet T-2 or T-1 was lost, immediately decode its embedded ADPCM tail in chronological order! */
+    uint16_t primary_bytes = hdr.payload_bytes;
+    if ((hdr.flags & CMON2_FLAG_TWIN_TAIL_EMBEDDED) != 0u && has_first_seq_) {
+        const uint16_t tlen = static_cast<uint16_t>(8u + hdr.frame_samples);
+        if (hdr.payload_bytes > 2u + tlen * 2u) {
+            const uint16_t p_end = static_cast<uint16_t>(hdr.payload_bytes - 2u - tlen * 2u);
+            if (payload[p_end] == static_cast<uint8_t>(tlen) && payload[p_end + 1u] == 2u) {
+                primary_bytes = p_end;
+                /* Recover T-2 first if missing */
+                if (hdr.seq_32 >= 2u && seq_win_[(hdr.seq_32 - 2u) & (kSeqWin - 1u)].seq != (hdr.seq_32 - 2u)) {
+                    float tl[CMON2_MAX_FRAME_SAMPLES], tr[CMON2_MAX_FRAME_SAMPLES];
+                    if (decode_cmon2_audio(CMON2_CODEC_ULAC_IEM_ADPCM, payload + p_end + 2u + tlen, tlen, hdr.frame_samples, tl, tr)) {
+                        push_decoded_frame(tl, tr, hdr.frame_samples);
+                        seq_win_[(hdr.seq_32 - 2u) & (kSeqWin - 1u)].seq = hdr.seq_32 - 2u;
+                        pkts_dup_rec_.fetch_add(1u, std::memory_order_relaxed);
+                    }
+                }
+                /* Recover T-1 second if missing */
+                if (hdr.seq_32 >= 1u && seq_win_[(hdr.seq_32 - 1u) & (kSeqWin - 1u)].seq != (hdr.seq_32 - 1u)) {
+                    float tl[CMON2_MAX_FRAME_SAMPLES], tr[CMON2_MAX_FRAME_SAMPLES];
+                    if (decode_cmon2_audio(CMON2_CODEC_ULAC_IEM_ADPCM, payload + p_end + 2u, tlen, hdr.frame_samples, tl, tr)) {
+                        push_decoded_frame(tl, tr, hdr.frame_samples);
+                        seq_win_[(hdr.seq_32 - 1u) & (kSeqWin - 1u)].seq = hdr.seq_32 - 1u;
+                        pkts_dup_rec_.fetch_add(1u, std::memory_order_relaxed);
+                    }
+                }
+            }
+        }
+    }
+
     if (!has_first_seq_ || hdr.seq_32 > highest_seq_) {
         has_first_seq_ = true;
         highest_seq_ = hdr.seq_32;
     }
 
     float dl[CMON2_MAX_FRAME_SAMPLES], dr[CMON2_MAX_FRAME_SAMPLES];
-    if (!decode_cmon2_audio(static_cast<Cmon2CodecId>(hdr.codec_id), payload, hdr.payload_bytes, hdr.frame_samples, dl, dr)) {
+    if (!decode_cmon2_audio(static_cast<Cmon2CodecId>(hdr.codec_id), payload, primary_bytes, hdr.frame_samples, dl, dr)) {
         return -1;
     }
     push_decoded_frame(dl, dr, hdr.frame_samples);
@@ -158,11 +189,14 @@ void ChronoIemClient::render_audio_rt(float *out_l, float *out_r, uint32_t frame
             last_fill_.store(fill, std::memory_order_relaxed);
             return;
         }
-        /* Prime 32-tap ASRC history */
-        for (uint32_t k = 0u; k < PolyphaseAsrc32::kTaps && fill > 0u; ++k) {
+        /* Prime ASRC history (8-tap Turbo or 32-tap Quality) */
+        const uint32_t prime_taps = (asrc_mode_.load(std::memory_order_relaxed) == IEM_ASRC_TURBO_8TAP)
+                                    ? PolyphaseAsrc8::kTaps : PolyphaseAsrc32::kTaps;
+        for (uint32_t k = 0u; k < prime_taps && fill > 0u; ++k) {
             float sl = 0.0f, sr = 0.0f;
             pop_one_input_sample(sl, sr);
             asrc_.push_sample_rt(sl, sr);
+            asrc8_.push_sample_rt(sl, sr);
             --fill;
         }
         primed_ = true;
@@ -215,16 +249,19 @@ void ChronoIemClient::render_audio_rt(float *out_l, float *out_r, uint32_t frame
     pll_ratio_      = std::clamp(1.0 + err * 2.0e-5 + pll_integrator_, 0.9990, 1.0010);
     pll_ppm_.store(static_cast<float>((pll_ratio_ - 1.0) * 1.0e6), std::memory_order_relaxed);
 
+    const bool use_turbo8 = (asrc_mode_.load(std::memory_order_relaxed) == IEM_ASRC_TURBO_8TAP);
     for (uint32_t i = 0u; i < frames; ++i) {
         asrc_frac_ += pll_ratio_;
         while (asrc_frac_ >= 1.0) {
             float sl = 0.0f, sr = 0.0f;
             pop_one_input_sample(sl, sr);
-            asrc_.push_sample_rt(sl, sr);
+            if (use_turbo8) asrc8_.push_sample_rt(sl, sr);
+            else            asrc_.push_sample_rt(sl, sr);
             asrc_frac_ -= 1.0;
         }
         float yl = 0.0f, yr = 0.0f;
-        asrc_.eval_rt(asrc_frac_, yl, yr);
+        if (use_turbo8) asrc8_.eval_rt(asrc_frac_, yl, yr);
+        else            asrc_.eval_rt(asrc_frac_, yl, yr);
 
         if (resume_xfade_ > 0u) {
             const float t = static_cast<float>(kXfadeSmp - resume_xfade_ + 1u) / static_cast<float>(kXfadeSmp);
@@ -289,6 +326,14 @@ void chrono_iem_client_destroy(ChronoIemClientHandle *h) {
 
 void chrono_iem_client_set_profile(ChronoIemClientHandle *h, Cmon2LatencyProfile profile) {
     if (h) h->impl.set_profile(profile);
+}
+
+void chrono_iem_client_set_asrc_mode(ChronoIemClientHandle *h, Cmon2AsrcMode mode) {
+    if (h) h->impl.set_asrc_mode(mode);
+}
+
+void chrono_iem_client_set_target_fill(ChronoIemClientHandle *h, uint32_t target_smp, uint32_t max_cap_smp) {
+    if (h) h->impl.set_target_fill_samples(target_smp, max_cap_smp);
 }
 
 void chrono_iem_client_set_dac_hw_ms(ChronoIemClientHandle *h, float dac_hw_ms) {

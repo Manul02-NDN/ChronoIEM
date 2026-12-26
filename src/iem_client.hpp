@@ -35,6 +35,12 @@ public:
                     Cmon2LatencyProfile profile = CMON2_PROFILE_STAGE_IEM_ULTRA_LOCK);
 
     void set_profile(Cmon2LatencyProfile profile) noexcept;
+    void set_asrc_mode(Cmon2AsrcMode mode) noexcept { asrc_mode_.store(mode, std::memory_order_release); }
+    Cmon2AsrcMode asrc_mode() const noexcept { return asrc_mode_.load(std::memory_order_acquire); }
+    void set_target_fill_samples(uint32_t target_smp, uint32_t max_cap_smp) noexcept {
+        target_fill_ = target_smp;
+        max_cap_fill_ = max_cap_smp;
+    }
     void set_dac_hw_ms(float dac_ms) noexcept { dac_hw_ms_.store(dac_ms, std::memory_order_relaxed); }
     void set_headphone_status(Cmon2HeadphoneStatus st) noexcept { hp_status_.store(static_cast<uint8_t>(st), std::memory_order_relaxed); }
     void set_net_oneway_ms_estimate(float ms) noexcept { net_oneway_ms_.store(ms, std::memory_order_relaxed); }
@@ -76,8 +82,10 @@ private:
     bool     has_first_seq_ = false;
     uint32_t highest_seq_   = 0u;
 
-    /* PI-PLL + 32-tap SIMD Polyphase Kaiser-Sinc ASRC */
+    /* PI-PLL + 32-tap Quality / 8-tap Turbo SIMD Polyphase Kaiser-Sinc ASRC */
     PolyphaseAsrc32 asrc_;
+    PolyphaseAsrc8  asrc8_;
+    std::atomic<Cmon2AsrcMode> asrc_mode_{IEM_ASRC_QUALITY_32TAP};
     double   pll_integrator_ = 0.0;
     double   pll_ratio_      = 1.0;
     double   asrc_frac_      = 0.0;

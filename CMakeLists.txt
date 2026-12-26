@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
-project(ChronoIEM VERSION 2.0.0 LANGUAGES C CXX)
+project(ChronoIEM VERSION 2.1.0 LANGUAGES C CXX)
 
-# ChronoIEM v2.0 — Ultra-Low-Latency (< 5 ms) Wi-Fi IEM Core (CMON2)
+# ChronoIEM v2.1 — Ultra-Low-Latency (< 5 ms) Wi-Fi IEM Core (CMON2 Turbo + Studio Hub + Mobile HAL)
 # 100% Sovereign MIT C++20 / C99. Zero third-party dependencies. OS system APIs only.
 
 set(CMAKE_CXX_STANDARD 20)
@@ -31,18 +31,42 @@ if(WIN32)
     target_link_libraries(chrono_iem PUBLIC ws2_32 qwave)
 endif()
 
+# Studio Hub UI Library & Executable + Headless Daemon
+add_library(chrono_iem_hub_lib STATIC apps/hub/chronoiem_hub_ui.cpp)
+target_link_libraries(chrono_iem_hub_lib PUBLIC chrono_iem)
+target_include_directories(chrono_iem_hub_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/apps/hub)
+target_compile_options(chrono_iem_hub_lib PRIVATE ${IEM_WARN})
+
+add_executable(ChronoIEM_Hub apps/hub/chronoiem_hub_main.cpp)
+target_link_libraries(ChronoIEM_Hub PRIVATE chrono_iem_hub_lib)
+target_compile_options(ChronoIEM_Hub PRIVATE ${IEM_WARN})
+if(WIN32)
+    target_link_libraries(ChronoIEM_Hub PRIVATE d2d1 dwrite user32 gdi32)
+endif()
+
+add_executable(chrono_iemd apps/hub/chrono_iemd_main.cpp)
+target_link_libraries(chrono_iemd PRIVATE chrono_iem)
+target_compile_options(chrono_iemd PRIVATE ${IEM_WARN})
+
 enable_testing()
 
 foreach(t
     test_iem_5ms_budget_and_wifi_impairment
     test_iem_256ch_mixer_0smp_dsp_and_isolation
     test_iem_winsock_qos2_and_hmac_security
-    test_iem_hardware_latency_chirp_probe)
+    test_iem_hardware_latency_chirp_probe
+    test_iem_turbo_05ms_twintail_and_simd_speedup
+    test_iem_mobile_direct_callback_hal_contract)
     add_executable(${t} tests/${t}.cpp)
     target_link_libraries(${t} PRIVATE chrono_iem)
     target_compile_options(${t} PRIVATE ${IEM_WARN})
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+add_executable(test_iem_qrcode_and_hub_ui_audit tests/test_iem_qrcode_and_hub_ui_audit.cpp)
+target_link_libraries(test_iem_qrcode_and_hub_ui_audit PRIVATE chrono_iem_hub_lib)
+target_compile_options(test_iem_qrcode_and_hub_ui_audit PRIVATE ${IEM_WARN})
+add_test(NAME test_iem_qrcode_and_hub_ui_audit COMMAND test_iem_qrcode_and_hub_ui_audit)
 
 if(WIN32)
     add_test(NAME check_iem_license_imports_and_privacy

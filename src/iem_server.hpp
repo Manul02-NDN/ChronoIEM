@@ -82,6 +82,7 @@ public:
     void set_codec(Cmon2CodecId c) noexcept { codec_.store(c, std::memory_order_release); }
     void set_micro_dup_enabled(bool on) noexcept { micro_dup_.store(on, std::memory_order_release); }
     void set_xor_fec_enabled(bool on) noexcept { xor_fec_.store(on, std::memory_order_release); }
+    void set_twin_tail_enabled(bool on) noexcept { twin_tail_.store(on, std::memory_order_release); }
     void set_bus_key(uint8_t bus_id, const uint8_t key[16]) noexcept;
     void set_channel_group(uint16_t ch, uint8_t group0_7) noexcept;
 
@@ -134,24 +135,29 @@ private:
     std::atomic<Cmon2CodecId> codec_{CMON2_CODEC_PCM16};
     std::atomic<bool> micro_dup_{true};
     std::atomic<bool> xor_fec_{true};
+    std::atomic<bool> twin_tail_{false};
 
-    /* 64B-aligned 256 -> 16 gain matrix (target + smoothed current for click-free 5 ms ramps) */
+    /* 64B-aligned 256 -> 16 gain matrix (linear 5 ms ramp -> snaps cleanly to steady AVX2 FMA path!) */
     alignas(64) std::array<std::array<float, CMON2_MAX_CHANNELS>, CMON2_MAX_BUSES> tgt_gain_l_{};
     alignas(64) std::array<std::array<float, CMON2_MAX_CHANNELS>, CMON2_MAX_BUSES> tgt_gain_r_{};
     alignas(64) std::array<std::array<float, CMON2_MAX_CHANNELS>, CMON2_MAX_BUSES> cur_gain_l_{};
     alignas(64) std::array<std::array<float, CMON2_MAX_CHANNELS>, CMON2_MAX_BUSES> cur_gain_r_{};
     alignas(64) std::array<std::array<uint8_t, CMON2_MAX_CHANNELS>, CMON2_MAX_BUSES> ch_mute_{};
     alignas(64) std::array<std::array<uint8_t, CMON2_MAX_CHANNELS>, CMON2_MAX_BUSES> ch_solo_{};
-    alignas(64) std::array<std::array<uint64_t, 4u>, CMON2_MAX_BUSES> active_mask_{}; /* 256-bit mask */
+    alignas(64) std::array<std::array<uint64_t, 4u>, CMON2_MAX_BUSES> active_mask_{}; /* 256-bit active mask */
+    alignas(64) std::array<std::array<uint64_t, 4u>, CMON2_MAX_BUSES> ramp_mask_{};   /* 256-bit actively ramping mask */
     std::array<uint8_t, CMON2_MAX_CHANNELS> ch_group_{};
 
     std::array<PersonalBusDsp, CMON2_MAX_BUSES> bus_dsp_{};
     std::array<BusNetworkPeer, CMON2_MAX_BUSES> peers_{};
 
-    /* Per-bus TX sequence, RNG & 3+1 XOR-FEC accumulator (preallocated, rt_alloc == 0) */
+    /* Per-bus TX sequence, RNG, Twin-Tail (T-1, T-2) ADPCM history & 3+1 XOR-FEC accumulator */
     std::array<uint32_t, CMON2_MAX_BUSES> tx_seq_{};
     std::array<uint64_t, CMON2_MAX_BUSES> tx_sample_pos_{};
     std::array<uint32_t, CMON2_MAX_BUSES> tx_rng_{};
+    std::array<std::array<uint8_t, 64u>, CMON2_MAX_BUSES> tail_m1_{};
+    std::array<std::array<uint8_t, 64u>, CMON2_MAX_BUSES> tail_m2_{};
+    std::array<uint16_t, CMON2_MAX_BUSES> tail_len_{};
     std::array<std::array<uint8_t, CMON2_MAX_AUDIO_PAYLOAD>, CMON2_MAX_BUSES> fec_xor_{};
     std::array<uint8_t, CMON2_MAX_BUSES> fec_cnt_{};
 

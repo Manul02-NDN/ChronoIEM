@@ -13,3 +13,5 @@ build-*/
 *.dylib
 *.bundle
 .secrets/
+
+dist/

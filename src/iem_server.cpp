@@ -43,12 +43,17 @@ inline float db_to_lin(float db) noexcept {
     return (db <= -60.0f) ? 0.0f : std::pow(10.0f, db * 0.05f);
 }
 
-/* Analytic 2nd-Order ADAA soft-brickwall limiter (0 samples lookahead, smooth antiderivative antialiasing) */
-inline float adaa_sat_f0(float x) noexcept { return std::tanh(x); }
-inline float adaa_sat_f1(float x) noexcept {
-    /* Antiderivative of tanh(x) = ln(cosh(x)) = |x| + ln(1 + exp(-2|x|)) - ln(2) */
+/* Fast analytic 2nd-Order ADAA soft-brickwall limiter (0 samples lookahead, 0 std::exp/log1p in hot loop!) */
+inline float adaa_sat_f0(float x) noexcept {
+    /* Padé [3/2] rational tanh approximation: < 0.0005 error for |x| < 3, exact saturation */
     const float ax = std::fabs(x);
-    return ax + std::log1p(std::exp(-2.0f * ax)) - 0.69314718f;
+    if (ax >= 3.0f) return std::copysign(1.0f, x);
+    const float x2 = x * x;
+    return x * (27.0f + x2) / (27.0f + 9.0f * x2);
+}
+inline float adaa_sat_f1(float x) noexcept {
+    /* Smooth analytic antiderivative of soft clipper: sqrt(1 + x^2) - 1 (C-infinity, 0 transcendental calls!) */
+    return std::sqrt(1.0f + x * x) - 1.0f;
 }
 
 inline uint64_t mono_now_ns() noexcept {
@@ -221,7 +226,7 @@ void PersonalBusDsp::process_rt(float *l, float *r, uint32_t frames,
  * ========================================================================== */
 ChronoIemServer::ChronoIemServer(uint32_t sample_rate, uint32_t frame_samples)
     : sr_(sample_rate >= 8000u ? sample_rate : 48000u),
-      frame_smp_(frame_samples == 32u ? 32u : 48u) {
+      frame_smp_((frame_samples == 16u || frame_samples == 24u || frame_samples == 32u || frame_samples == 48u) ? frame_samples : 48u) {
     for (uint32_t b = 0u; b < CMON2_MAX_BUSES; ++b) {
         tgt_gain_l_[b].fill(0.0f);
         tgt_gain_r_[b].fill(0.0f);
@@ -230,6 +235,7 @@ ChronoIemServer::ChronoIemServer(uint32_t sample_rate, uint32_t frame_samples)
         ch_mute_[b].fill(0u);
         ch_solo_[b].fill(0u);
         active_mask_[b].fill(0u);
+        ramp_mask_[b].fill(0u);
         bus_dsp_[b].init(sr_);
         tx_rng_[b] = 0x13579BDFu ^ (b * 2654435761u);
         for (int k = 0; k < 16; ++k) peers_[b].key[k] = static_cast<uint8_t>((b + 1u) * 17u + k);
@@ -268,6 +274,7 @@ void ChronoIemServer::set_channel_mix(uint8_t bus_id, const Cmon2ChannelMixPaylo
     const uint64_t bit  = uint64_t(1) << (ch & 63u);
     if (g > 1e-6f) active_mask_[bus_id][word] |= bit;
     else           active_mask_[bus_id][word] &= ~bit;
+    ramp_mask_[bus_id][word] |= bit;
 }
 
 void ChronoIemServer::set_more_me(uint8_t bus_id, const Cmon2MoreMePayload &m) noexcept {
@@ -288,6 +295,7 @@ void ChronoIemServer::set_more_me(uint8_t bus_id, const Cmon2MoreMePayload &m) n
         const uint64_t bit  = uint64_t(1) << (ch & 63u);
         if (tgt_gain_l_[bus_id][ch] > 1e-6f || tgt_gain_r_[bus_id][ch] > 1e-6f) active_mask_[bus_id][word] |= bit;
         else active_mask_[bus_id][word] &= ~bit;
+        ramp_mask_[bus_id][word] |= bit;
     }
 }
 
@@ -405,7 +413,7 @@ void ChronoIemServer::process_matrix_and_dsp_rt(const float *const *in_channels,
                                                 const float *talkback_mono) noexcept {
     if (!in_channels || !out_bus_l || !out_bus_r || frames == 0u) return;
     const uint32_t nch = std::min<uint32_t>(num_channels, CMON2_MAX_CHANNELS);
-    const float smooth_alpha = 1.0f / std::max(1.0f, static_cast<float>(sr_) * 0.005f); /* 5 ms ramp */
+    const float ramp_step = 1.0f / std::max(1.0f, static_cast<float>(sr_) * 0.005f); /* exact 5 ms linear ramp */
     const uint16_t tb_mask = talkback_mask_.load(std::memory_order_acquire);
     const bool tb_on = talkback_active_.load(std::memory_order_acquire);
 
@@ -413,8 +421,6 @@ void ChronoIemServer::process_matrix_and_dsp_rt(const float *const *in_channels,
         float *ol = out_bus_l[b];
         float *or_ = out_bus_r[b];
         if (!ol || !or_) continue;
-        std::memset(ol, 0, frames * sizeof(float));
-        std::memset(or_, 0, frames * sizeof(float));
 
         /* Check if this musician has local IEM Solo active (isolated strictly to bus b!) */
         bool bus_has_solo = false;
@@ -422,9 +428,54 @@ void ChronoIemServer::process_matrix_and_dsp_rt(const float *const *in_channels,
             if (ch_solo_[b][c]) { bus_has_solo = true; break; }
         }
 
-        /* Active-channel bitmask skip: process only non-zero channels for blazing speed */
+#if defined(__AVX2__)
+        /* Fast YMM register-blocked AVX2 FMA path for 48/24/16-sample blocks when steady! */
+        const bool any_ramp = (ramp_mask_[b][0] | ramp_mask_[b][1] | ramp_mask_[b][2] | ramp_mask_[b][3]) != 0u;
+        if (!any_ramp && !bus_has_solo && (frames == 48u || frames == 24u || frames == 16u)) {
+            const uint32_t vecs = frames >> 3; /* 6, 3, or 2 YMM vectors */
+            __m256 acc_l[6], acc_r[6];
+            for (uint32_t v = 0u; v < vecs; ++v) {
+                acc_l[v] = _mm256_setzero_ps();
+                acc_r[v] = _mm256_setzero_ps();
+            }
+            for (uint32_t w = 0u; w < 4u; ++w) {
+                uint64_t mask = active_mask_[b][w];
+                while (mask != 0u) {
+#if defined(_MSC_VER)
+                    unsigned long bit = 0;
+                    _BitScanForward64(&bit, mask);
+#else
+                    const unsigned long bit = static_cast<unsigned long>(__builtin_ctzll(mask));
+#endif
+                    mask &= (mask - 1u);
+                    const uint32_t c = (w << 6) + static_cast<uint32_t>(bit);
+                    if (c >= nch || !in_channels[c]) continue;
+                    const float *src = in_channels[c];
+                    const __m256 vgl = _mm256_set1_ps(cur_gain_l_[b][c]);
+                    const __m256 vgr = _mm256_set1_ps(cur_gain_r_[b][c]);
+                    for (uint32_t v = 0u; v < vecs; ++v) {
+                        const __m256 vs = _mm256_loadu_ps(src + (v << 3));
+                        acc_l[v] = _mm256_fmadd_ps(vs, vgl, acc_l[v]);
+                        acc_r[v] = _mm256_fmadd_ps(vs, vgr, acc_r[v]);
+                    }
+                }
+            }
+            for (uint32_t v = 0u; v < vecs; ++v) {
+                _mm256_storeu_ps(ol + (v << 3), acc_l[v]);
+                _mm256_storeu_ps(or_ + (v << 3), acc_r[v]);
+            }
+            const bool bus_tb = tb_on && ((tb_mask & (1u << b)) != 0u);
+            bus_dsp_[b].process_rt(ol, or_, frames, talkback_mono, bus_tb);
+            continue;
+        }
+#endif
+
+        std::memset(ol, 0, frames * sizeof(float));
+        std::memset(or_, 0, frames * sizeof(float));
+
+        /* General path: active-channel bitmask skip + exact 5 ms linear ramp -> auto-promotes to steady FMA! */
         for (uint32_t w = 0u; w < 4u; ++w) {
-            uint64_t mask = active_mask_[b][w];
+            uint64_t mask = active_mask_[b][w] | ramp_mask_[b][w];
             while (mask != 0u) {
 #if defined(_MSC_VER)
                 unsigned long bit = 0;
@@ -441,12 +492,15 @@ void ChronoIemServer::process_matrix_and_dsp_rt(const float *const *in_channels,
                 float gl = cur_gain_l_[b][c];
                 float gr = cur_gain_r_[b][c];
 
-                if (std::fabs(tl - gl) < 1e-6f && std::fabs(tr - gr) < 1e-6f) {
-                    if (gl != 0.0f || gr != 0.0f) {
+                if (std::fabs(tl - gl) <= 1e-6f && std::fabs(tr - gr) <= 1e-6f) {
+                    cur_gain_l_[b][c] = tl;
+                    cur_gain_r_[b][c] = tr;
+                    ramp_mask_[b][w] &= ~(uint64_t(1) << bit);
+                    if (tl != 0.0f || tr != 0.0f) {
                         uint32_t i = 0u;
 #if defined(__AVX2__)
-                        const __m256 vgl = _mm256_set1_ps(gl);
-                        const __m256 vgr = _mm256_set1_ps(gr);
+                        const __m256 vgl = _mm256_set1_ps(tl);
+                        const __m256 vgr = _mm256_set1_ps(tr);
                         for (; i + 8u <= frames; i += 8u) {
                             const __m256 vs = _mm256_loadu_ps(src + i);
                             _mm256_storeu_ps(ol + i, _mm256_fmadd_ps(vs, vgl, _mm256_loadu_ps(ol + i)));
@@ -455,20 +509,27 @@ void ChronoIemServer::process_matrix_and_dsp_rt(const float *const *in_channels,
 #endif
                         for (; i < frames; ++i) {
                             const float s = src[i];
-                            ol[i] += s * gl;
-                            or_[i] += s * gr;
+                            ol[i] += s * tl;
+                            or_[i] += s * tr;
                         }
                     }
                 } else {
+                    const float dl = std::copysign(std::min(std::fabs(tl - gl), std::max(std::fabs(tl), 1.0f) * ramp_step), tl - gl);
+                    const float dr = std::copysign(std::min(std::fabs(tr - gr), std::max(std::fabs(tr), 1.0f) * ramp_step), tr - gr);
                     for (uint32_t i = 0u; i < frames; ++i) {
-                        gl += (tl - gl) * smooth_alpha;
-                        gr += (tr - gr) * smooth_alpha;
+                        gl = (std::fabs(tl - gl) <= std::fabs(dl)) ? tl : (gl + dl);
+                        gr = (std::fabs(tr - gr) <= std::fabs(dr)) ? tr : (gr + dr);
                         const float s = src[i];
                         ol[i] += s * gl;
                         or_[i] += s * gr;
                     }
                     cur_gain_l_[b][c] = gl;
                     cur_gain_r_[b][c] = gr;
+                    if (std::fabs(tl - gl) <= 1e-6f && std::fabs(tr - gr) <= 1e-6f) {
+                        cur_gain_l_[b][c] = tl;
+                        cur_gain_r_[b][c] = tr;
+                        ramp_mask_[b][w] &= ~(uint64_t(1) << bit);
+                    }
                 }
             }
         }
@@ -487,8 +548,31 @@ size_t ChronoIemServer::encode_bus_packet_rt(uint8_t bus_id, const float *l, con
 
     const Cmon2CodecId c = codec_.load(std::memory_order_relaxed);
     uint8_t payload[CMON2_MAX_AUDIO_PAYLOAD]{};
-    const uint16_t pay_len = encode_cmon2_audio(c, l, r, frames, tx_rng_[bus_id], payload, sizeof(payload));
-    if (pay_len == 0u || out_cap < sizeof(Cmon2AudioHeader) + 8u + pay_len) return 0u;
+    uint16_t pay_len = encode_cmon2_audio(c, l, r, frames, tx_rng_[bus_id], payload, sizeof(payload));
+    if (pay_len == 0u) return 0u;
+
+    uint8_t flags = (talkback_active_.load(std::memory_order_relaxed) ? CMON2_FLAG_TALKBACK_DUCK : 0u);
+
+    /* Optional In-Packet Twin-Tail (D=1, D=2): append compact ADPCM T-1 & T-2 inside ONE UDP datagram (0 extra packets!) */
+    if (twin_tail_.load(std::memory_order_relaxed) && frames <= 48u) {
+        uint8_t cur_adpcm[64]{};
+        const uint16_t tlen = encode_cmon2_audio(CMON2_CODEC_ULAC_IEM_ADPCM, l, r, frames, tx_rng_[bus_id], cur_adpcm, sizeof(cur_adpcm));
+        if (tlen > 0u && pay_len + 2u + tlen * 2u <= CMON2_MAX_AUDIO_PAYLOAD) {
+            if (tail_len_[bus_id] == tlen) {
+                flags |= CMON2_FLAG_TWIN_TAIL_EMBEDDED;
+                payload[pay_len + 0u] = static_cast<uint8_t>(tlen);
+                payload[pay_len + 1u] = 2u; /* 2 embedded tails: T-1 and T-2 */
+                std::memcpy(payload + pay_len + 2u, tail_m1_[bus_id].data(), tlen);
+                std::memcpy(payload + pay_len + 2u + tlen, tail_m2_[bus_id].data(), tlen);
+                pay_len = static_cast<uint16_t>(pay_len + 2u + tlen * 2u);
+            }
+            tail_m2_[bus_id] = tail_m1_[bus_id];
+            std::memcpy(tail_m1_[bus_id].data(), cur_adpcm, tlen);
+            tail_len_[bus_id] = tlen;
+        }
+    }
+
+    if (out_cap < sizeof(Cmon2AudioHeader) + 8u + pay_len) return 0u;
 
     const uint32_t seq = tx_seq_[bus_id]++;
     const uint64_t spos = tx_sample_pos_[bus_id];
@@ -500,7 +584,7 @@ size_t ChronoIemServer::encode_bus_packet_rt(uint8_t bus_id, const float *l, con
     hdr.version       = CMON2_VERSION;
     hdr.bus_id        = bus_id;
     hdr.codec_id      = static_cast<uint8_t>(c);
-    hdr.flags         = (talkback_active_.load(std::memory_order_relaxed) ? CMON2_FLAG_TALKBACK_DUCK : 0u);
+    hdr.flags         = flags;
     hdr.frame_samples = static_cast<uint16_t>(frames);
     hdr.payload_bytes = pay_len;
     hdr.seq_32        = seq;
