@@ -1,0 +1,15 @@
+build/
+build-*/
+.vs/
+*.user
+*.pdb
+*.obj
+*.o
+*.exe
+*.dll
+*.lib
+*.a
+*.so
+*.dylib
+*.bundle
+.secrets/
