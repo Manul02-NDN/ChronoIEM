@@ -49,6 +49,18 @@ public:
     void set_headphone_status(Cmon2HeadphoneStatus st) noexcept { hp_status_.store(static_cast<uint8_t>(st), std::memory_order_relaxed); }
     void set_net_oneway_ms_estimate(float ms) noexcept { net_oneway_ms_.store(ms, std::memory_order_relaxed); }
 
+    /* Talent PTT Talkback Return (Phone -> Engineer PFL, ZDF 100 Hz HPF + Gate + Limiter + ADPCM, rt_alloc == 0) */
+    void set_ptt_talkback(bool active) noexcept { ptt_talkback_on_.store(active, std::memory_order_release); }
+    bool ptt_talkback_active() const noexcept { return ptt_talkback_on_.load(std::memory_order_acquire); }
+    int  push_talkback_mic_rt(const float *mono_in, uint32_t frames, const uint8_t key16[16],
+                              uint8_t *out_pkt, size_t out_cap) noexcept;
+
+    /* Seamless Wi-Fi AP Roaming & Socket Re-Anchor (< 3 ms, 16-sample overlap, rt_alloc == 0) */
+    void   notify_wifi_roam_rt(float new_rtt_ms) noexcept;
+    size_t pack_roaming_heartbeat_rt(const uint8_t key16[16], uint16_t new_audio_port_host,
+                                     uint64_t now_ns, uint8_t *out_pkt, size_t out_cap) noexcept;
+    uint32_t roam_reanchor_count() const noexcept { return roam_reanchors_.load(std::memory_order_relaxed); }
+
     /* Lock-free packet ingestion (returns 1 if accepted/recovered, 0 if dup/ignored, -1 if invalid) */
     int ingest_packet(const uint8_t *packet_bytes, size_t packet_len, uint64_t rx_mono_ns) noexcept;
 
@@ -118,6 +130,19 @@ private:
     std::atomic<uint32_t> buf_slips_{0u};
     std::atomic<float>    pll_ppm_{0.0f};
     std::atomic<uint32_t> last_fill_{0u};
+
+    /* Talent PTT Talkback Return state (ZDF 100 Hz HPF + Gate + Limiter, rt_alloc == 0) */
+    std::atomic<bool>     ptt_talkback_on_{false};
+    uint64_t              ctrl_tx_nonce_{1u};
+    float                 tb_hpf_ic1_{0.0f};
+    float                 tb_hpf_ic2_{0.0f};
+    float                 tb_gate_env_{0.0f};
+    float                 tb_gate_gain_{0.0f};
+
+    /* Seamless Wi-Fi Roaming state */
+    std::atomic<uint32_t> roam_reanchors_{0u};
+    float                 last_out_l_{0.0f};
+    float                 last_out_r_{0.0f};
 };
 
 } /* namespace chrono::iem */

@@ -72,7 +72,9 @@ typedef enum Cmon2CtrlOpcode {
     CMON2_CTRL_SET_MORE_ME_MACRO     = 4,
     CMON2_CTRL_SET_CHANNEL_MIX       = 5,
     CMON2_CTRL_SET_PERSONAL_DSP      = 6,
-    CMON2_CTRL_TELEMETRY_PUSH        = 7
+    CMON2_CTRL_TELEMETRY_PUSH        = 7,
+    CMON2_PKT_TALENT_TALKBACK_UP     = 8, /* Phone -> Engineer PTT voice return (ULAC-IEM-ADPCM <= 104 B) */
+    CMON2_CTRL_ROAMING_REANCHOR_HB   = 9  /* HMAC-authenticated seamless Wi-Fi AP / socket migration */
 } Cmon2CtrlOpcode;
 
 /* Wire-compact 24-byte Audio Packet Header (little-endian) */
@@ -148,6 +150,23 @@ typedef struct Cmon2PersonalDspPayload {
     float room_size;               /* 0.1..1.0 */
     float limiter_ceiling_db;      /* -18.0..-0.5 dBFS */
 } Cmon2PersonalDspPayload;
+
+/* Talent Mic PTT Talkback Return payload (mono 0-lookahead ULAC-IEM-ADPCM, <= 104 B) */
+#define CMON2_TALKBACK_MAX_ADPCM_BYTES 104u
+#define CMON2_TALKBACK_MAX_FRAMES      96u  /* 2.0 ms @ 48 kHz or 6.0 ms @ 16 kHz */
+typedef struct Cmon2TalentTalkbackPayload {
+    uint16_t frames;               /* 1..96 mono samples */
+    uint16_t payload_bytes;        /* <= 104 B */
+    uint32_t sample_rate;          /* 16000 or 48000 */
+    uint8_t  adpcm[CMON2_TALKBACK_MAX_ADPCM_BYTES];
+} Cmon2TalentTalkbackPayload;
+
+/* Authenticated Seamless Wi-Fi AP Roaming / Socket Migration Heartbeat */
+typedef struct Cmon2RoamingHeartbeatPayload {
+    uint16_t new_audio_port_host;
+    uint16_t reserved;
+    uint64_t client_tx_ns_64;
+} Cmon2RoamingHeartbeatPayload;
 #pragma pack(pop)
 
 /* Static compile-time wire size guarantees */

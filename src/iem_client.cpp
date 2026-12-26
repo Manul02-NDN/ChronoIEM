@@ -4,16 +4,13 @@
  * Copyright (c) 2026 ChronoIEM / LanVid Contributors. Licensed under the MIT License.
  */
 #include "iem_client.hpp"
+#include "iem_crypto.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
 namespace chrono::iem {
-
-namespace {
-constexpr float kHalfPi = 1.57079632679489661923f;
-}
 
 ChronoIemClient::ChronoIemClient(uint32_t sample_rate, uint8_t bus_id, Cmon2LatencyProfile profile)
     : sr_(sample_rate >= 8000u ? sample_rate : 48000u), bus_id_(bus_id & 15u) {
@@ -271,10 +268,8 @@ void ChronoIemClient::render_audio_rt(float *out_l, float *out_r, uint32_t frame
 
         if (resume_xfade_ > 0u) {
             const float t = static_cast<float>(kXfadeSmp - resume_xfade_ + 1u) / static_cast<float>(kXfadeSmp);
-            const float w_in  = std::sin(t * kHalfPi);
-            const float w_out = std::cos(t * kHalfPi);
-            yl = resume_from_l_ * w_out + yl * w_in;
-            yr = resume_from_r_ * w_out + yr * w_in;
+            yl = resume_from_l_ * (1.0f - t) + yl * t;
+            yr = resume_from_r_ * (1.0f - t) + yr * t;
             --resume_xfade_;
         }
 
@@ -287,6 +282,99 @@ void ChronoIemClient::render_audio_rt(float *out_l, float *out_r, uint32_t frame
     const uint32_t r_end = r_idx_.load(std::memory_order_relaxed);
     const uint32_t w_end = w_idx_.load(std::memory_order_acquire);
     last_fill_.store((w_end - r_end) & kRingMask, std::memory_order_relaxed);
+}
+
+void ChronoIemClient::notify_wifi_roam_rt(float new_rtt_ms) noexcept {
+    if (new_rtt_ms > 0.0f && new_rtt_ms < 200.0f) {
+        net_oneway_ms_.store(0.5f * new_rtt_ms, std::memory_order_relaxed);
+    }
+    /* Reset stale Min-RTT / PLL integrator; arm 16-sample overlap re-anchor only if playout ring snapped/starved */
+    pll_integrator_ = 0.0;
+    pll_ratio_      = 1.0;
+    const uint32_t fill = (w_idx_.load(std::memory_order_acquire) - r_idx_.load(std::memory_order_relaxed)) & kRingMask;
+    if (in_plc_ || fill == 0u || fill > max_cap_fill_) {
+        resume_from_l_ = plc_last_l_;
+        resume_from_r_ = plc_last_r_;
+        resume_xfade_  = kXfadeSmp;
+    }
+    roam_reanchors_.fetch_add(1u, std::memory_order_relaxed);
+}
+
+size_t ChronoIemClient::pack_roaming_heartbeat_rt(const uint8_t key16[16], uint16_t new_audio_port_host,
+                                                  uint64_t now_ns, uint8_t *out_pkt, size_t out_cap) noexcept {
+    const size_t total = sizeof(Cmon2CtrlHeader) + sizeof(Cmon2RoamingHeartbeatPayload);
+    if (!key16 || !out_pkt || out_cap < total) return 0u;
+    Cmon2CtrlHeader hdr{};
+    hdr.magic[0] = CMON2_MAGIC_0; hdr.magic[1] = CMON2_MAGIC_1;
+    hdr.magic[2] = CMON2_MAGIC_2; hdr.magic[3] = CMON2_MAGIC_3;
+    hdr.version  = CMON2_VERSION;
+    hdr.opcode   = CMON2_CTRL_ROAMING_REANCHOR_HB;
+    hdr.bus_id   = bus_id_;
+    hdr.nonce_64 = ctrl_tx_nonce_++;
+    Cmon2RoamingHeartbeatPayload rm{};
+    rm.new_audio_port_host = new_audio_port_host;
+    rm.client_tx_ns_64     = now_ns;
+    std::memcpy(out_pkt, &hdr, sizeof(hdr));
+    std::memcpy(out_pkt + sizeof(hdr), &rm, sizeof(rm));
+    hdr.hmac_64 = hmac_sha256_64(key16, 16u, out_pkt, 16u, out_pkt + sizeof(hdr), sizeof(rm));
+    std::memcpy(out_pkt, &hdr, sizeof(hdr));
+    return total;
+}
+
+int ChronoIemClient::push_talkback_mic_rt(const float *mono_in, uint32_t frames, const uint8_t key16[16],
+                                          uint8_t *out_pkt, size_t out_cap) noexcept {
+    if (!ptt_talkback_on_.load(std::memory_order_acquire)) return 0;
+    const size_t total = sizeof(Cmon2CtrlHeader) + sizeof(Cmon2TalentTalkbackPayload);
+    if (!mono_in || !key16 || !out_pkt || frames == 0u || frames > CMON2_TALKBACK_MAX_FRAMES || out_cap < total) {
+        return -1;
+    }
+    /* Built-in 0-lookahead ZDF 100 Hz HPF + Noise Gate + Soft Limiter (rt_alloc == 0) */
+    const float g = std::tan(3.14159265358979323846f * 100.0f / static_cast<float>(sr_));
+    const float k = 1.41421356f;
+    const float a1 = 1.0f / (1.0f + g * (g + k));
+    const float a2 = g * a1;
+    const float a3 = g * a2;
+
+    float proc[CMON2_TALKBACK_MAX_FRAMES]{};
+    for (uint32_t i = 0u; i < frames; ++i) {
+        const float v0 = mono_in[i];
+        const float v3 = v0 - tb_hpf_ic2_;
+        const float v1 = a1 * tb_hpf_ic1_ + a2 * v3;
+        const float v2 = tb_hpf_ic2_ + a2 * tb_hpf_ic1_ + a3 * v3;
+        tb_hpf_ic1_ = 2.0f * v1 - tb_hpf_ic1_;
+        tb_hpf_ic2_ = 2.0f * v2 - tb_hpf_ic2_;
+        const float hp = v0 - k * v1 - v2;
+
+        const float av = std::fabs(hp);
+        tb_gate_env_ += (av - tb_gate_env_) * (av > tb_gate_env_ ? 0.12f : 0.004f);
+        const float gt_tgt = (tb_gate_env_ > 0.003f) ? 1.0f : 0.0f; /* -50 dBFS noise gate */
+        tb_gate_gain_ += (gt_tgt - tb_gate_gain_) * (gt_tgt > tb_gate_gain_ ? 0.25f : 0.01f);
+        const float gated = hp * tb_gate_gain_;
+        /* Transparent 0-lookahead ceiling limiter: 100% linear below 0.85, soft-clip only above 0.85 */
+        if (gated > 0.85f)       proc[i] = 0.85f + 0.13f * std::tanh((gated - 0.85f) / 0.13f);
+        else if (gated < -0.85f) proc[i] = -0.85f - 0.13f * std::tanh((-gated - 0.85f) / 0.13f);
+        else                     proc[i] = gated;
+    }
+
+    Cmon2TalentTalkbackPayload tb{};
+    tb.frames      = static_cast<uint16_t>(frames);
+    tb.sample_rate = sr_;
+    tb.payload_bytes = encode_talkback_adpcm_mono(proc, frames, tb.adpcm, CMON2_TALKBACK_MAX_ADPCM_BYTES);
+    if (tb.payload_bytes == 0u) return -1;
+
+    Cmon2CtrlHeader hdr{};
+    hdr.magic[0] = CMON2_MAGIC_0; hdr.magic[1] = CMON2_MAGIC_1;
+    hdr.magic[2] = CMON2_MAGIC_2; hdr.magic[3] = CMON2_MAGIC_3;
+    hdr.version  = CMON2_VERSION;
+    hdr.opcode   = CMON2_PKT_TALENT_TALKBACK_UP;
+    hdr.bus_id   = bus_id_;
+    hdr.nonce_64 = ctrl_tx_nonce_++;
+
+    std::memcpy(out_pkt, &hdr, sizeof(hdr));
+    std::memcpy(out_pkt + sizeof(hdr), &tb, sizeof(tb));
+    hdr.hmac_64 = hmac_sha256_64(key16, 16u, out_pkt, 16u, out_pkt + sizeof(hdr), sizeof(tb));
+    std::memcpy(out_pkt, &hdr, sizeof(hdr));
+    return static_cast<int>(total);
 }
 
 void ChronoIemClient::get_telemetry(ChronoIemTelemetry &out) const noexcept {
@@ -364,6 +452,23 @@ int chrono_iem_client_ingest_packet(ChronoIemClientHandle *h, const uint8_t *pac
 
 void chrono_iem_client_render_audio_rt(ChronoIemClientHandle *h, float *out_l, float *out_r, uint32_t frames) {
     if (h) h->impl.render_audio_rt(out_l, out_r, frames);
+}
+
+void chrono_iem_client_set_ptt_talkback(ChronoIemClientHandle *h, int active) {
+    if (h) h->impl.set_ptt_talkback(active != 0);
+}
+
+int chrono_iem_client_push_talkback_mic(ChronoIemClientHandle *h,
+                                        const float *mono_in,
+                                        uint32_t frames,
+                                        const uint8_t key16[16],
+                                        uint8_t *out_pkt,
+                                        size_t out_cap) {
+    return h ? h->impl.push_talkback_mic_rt(mono_in, frames, key16, out_pkt, out_cap) : -1;
+}
+
+void chrono_iem_client_notify_wifi_roam(ChronoIemClientHandle *h, float new_rtt_ms) {
+    if (h) h->impl.notify_wifi_roam_rt(new_rtt_ms);
 }
 
 void chrono_iem_client_get_telemetry(const ChronoIemClientHandle *h, ChronoIemTelemetry *out) {

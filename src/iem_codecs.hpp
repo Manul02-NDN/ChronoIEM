@@ -184,6 +184,53 @@ inline void xor_fec_compute_parity(const uint8_t *a, const uint8_t *b, const uin
     }
 }
 
+/* Mono 0-lookahead ULAC-IEM-ADPCM for Talent PTT Talkback Return (96 smp @ 48 kHz = 52 B <= 104 B, rt_alloc == 0) */
+inline uint16_t encode_talkback_adpcm_mono(const float *mono, uint32_t frames,
+                                           uint8_t *dst, uint32_t dst_cap) noexcept {
+    if (!mono || !dst || frames == 0u || frames > CMON2_TALKBACK_MAX_FRAMES) return 0u;
+    const uint16_t need = static_cast<uint16_t>(4u + ((frames + 1u) >> 1));
+    if (dst_cap < need) return 0u;
+    int32_t pred = std::clamp(static_cast<int32_t>(std::lround(std::clamp(mono[0], -1.0f, 1.0f) * 32767.0f)), -32768, 32767);
+    int32_t max_d = 0;
+    for (uint32_t i = 1u; i < frames; ++i) {
+        const int32_t s0 = static_cast<int32_t>(std::lround(std::clamp(mono[i - 1u], -1.0f, 1.0f) * 32767.0f));
+        const int32_t s1 = static_cast<int32_t>(std::lround(std::clamp(mono[i], -1.0f, 1.0f) * 32767.0f));
+        const int32_t d = std::abs(s1 - s0);
+        if (d > max_d) max_d = d;
+    }
+    int32_t idx = 0;
+    while (idx < 88 && detail::kAdpcmStepTable[idx] < (max_d / 2)) ++idx;
+    const int16_t p0 = static_cast<int16_t>(pred);
+    std::memcpy(dst, &p0, 2u);
+    dst[2] = static_cast<uint8_t>(idx);
+    dst[3] = 0u;
+    std::memset(dst + 4u, 0, need - 4u);
+    for (uint32_t i = 0u; i < frames; ++i) {
+        const int32_t s = std::clamp(static_cast<int32_t>(std::lround(std::clamp(mono[i], -1.0f, 1.0f) * 32767.0f)), -32768, 32767);
+        const uint8_t nib = detail::adpcm_encode_nibble(s, pred, idx);
+        if ((i & 1u) == 0u) dst[4u + (i >> 1)] |= static_cast<uint8_t>(nib & 0x0Fu);
+        else                dst[4u + (i >> 1)] |= static_cast<uint8_t>((nib & 0x0Fu) << 4);
+    }
+    return need;
+}
+
+inline bool decode_talkback_adpcm_mono(const uint8_t *src, uint16_t src_bytes,
+                                       uint32_t frames, float *out_mono) noexcept {
+    if (!src || !out_mono || frames == 0u || frames > CMON2_TALKBACK_MAX_FRAMES) return false;
+    const uint16_t need = static_cast<uint16_t>(4u + ((frames + 1u) >> 1));
+    if (src_bytes < need) return false;
+    int16_t p0 = 0;
+    std::memcpy(&p0, src, 2u);
+    int32_t pred = p0;
+    int32_t idx = std::clamp<int32_t>(src[2], 0, 88);
+    for (uint32_t i = 0u; i < frames; ++i) {
+        const uint8_t b = src[4u + (i >> 1)];
+        const uint8_t nib = ((i & 1u) == 0u) ? (b & 0x0Fu) : ((b >> 4) & 0x0Fu);
+        out_mono[i] = static_cast<float>(detail::adpcm_decode_nibble(nib, pred, idx)) * (1.0f / 32768.0f);
+    }
+    return true;
+}
+
 } /* namespace chrono::iem */
 
 #endif /* CHRONO_IEM_CODECS_HPP */

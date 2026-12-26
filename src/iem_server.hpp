@@ -91,6 +91,13 @@ public:
     void set_more_me(uint8_t bus_id, const Cmon2MoreMePayload &m) noexcept;
     void set_personal_dsp(uint8_t bus_id, const Cmon2PersonalDspPayload &p) noexcept;
     void set_talkback(uint16_t bus_mask, bool active) noexcept;
+    void set_allow_talent_talkback(bool allow) noexcept { allow_talent_talkback_.store(allow, std::memory_order_release); }
+    bool allow_talent_talkback() const noexcept { return allow_talent_talkback_.load(std::memory_order_acquire); }
+    uint16_t active_talent_talkers_mask() const noexcept { return active_talent_talkers_mask_.load(std::memory_order_acquire); }
+    uint32_t roaming_migrations() const noexcept { return roaming_migrations_.load(std::memory_order_relaxed); }
+
+    /* Hard-RT Engineer PFL Talkback Return Bus (sums active Talent PTT streams from Bus 0..15, rt_alloc == 0) */
+    void render_engineer_pfl_talkback_rt(float *out_l, float *out_r, uint32_t frames) noexcept;
 
     /* Authenticated control packet handler (HMAC-SHA256-64 + Anti-Replay + RBAC bus_id lock) */
     bool handle_control_packet(const uint8_t *data, size_t len,
@@ -165,9 +172,19 @@ private:
 
     std::atomic<uint16_t> talkback_mask_{0u};
     std::atomic<bool>     talkback_active_{false};
+    std::atomic<bool>     allow_talent_talkback_{true};
+    std::atomic<uint16_t> active_talent_talkers_mask_{0u};
+    std::atomic<uint32_t> roaming_migrations_{0u};
     std::atomic<uint32_t> auth_rejected_{0u};
     std::atomic<uint32_t> rbac_rejected_{0u};
     std::atomic<uint32_t> heartbeats_rx_{0u};
+
+    /* Preallocated lock-free Talent PTT Talkback rings (Bus 0..15 -> Engineer PFL, 16 KiB total, rt_alloc == 0) */
+    static constexpr uint32_t kTbRingCap  = 256u;
+    static constexpr uint32_t kTbRingMask = kTbRingCap - 1u;
+    alignas(64) std::array<std::array<float, kTbRingCap>, CMON2_MAX_BUSES> talent_tb_ring_{};
+    std::array<std::atomic<uint32_t>, CMON2_MAX_BUSES> talent_tb_w_{};
+    std::array<std::atomic<uint32_t>, CMON2_MAX_BUSES> talent_tb_r_{};
 
     /* OS socket handles & QoS2 state */
     intptr_t audio_sock_ = -1;

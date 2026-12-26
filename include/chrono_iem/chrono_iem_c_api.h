@@ -62,6 +62,18 @@ void chrono_iem_client_render_audio_rt(ChronoIemClientHandle *h,
                                        float *out_r,
                                        uint32_t frames);
 
+/* Talent PTT Talkback Return (Phone -> Engineer PFL, strictly rt_alloc == 0) */
+void chrono_iem_client_set_ptt_talkback(ChronoIemClientHandle *h, int active);
+int  chrono_iem_client_push_talkback_mic(ChronoIemClientHandle *h,
+                                         const float *mono_in,
+                                         uint32_t frames,
+                                         const uint8_t key16[16],
+                                         uint8_t *out_pkt,
+                                         size_t out_cap);
+
+/* Seamless Wi-Fi AP Roaming & Socket Re-Anchor (< 3 ms, 16-sample overlap, rt_alloc == 0) */
+void chrono_iem_client_notify_wifi_roam(ChronoIemClientHandle *h, float new_rtt_ms);
+
 /* Snapshot telemetry (lock-free read for mobile 60-120 FPS UI) */
 void chrono_iem_client_get_telemetry(const ChronoIemClientHandle *h, ChronoIemTelemetry *out);
 

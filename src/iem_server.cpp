@@ -406,7 +406,73 @@ bool ChronoIemServer::handle_control_packet(const uint8_t *data, size_t len,
         set_personal_dsp(bus_id, p);
         return true;
     }
+    if (opcode == CMON2_PKT_TALENT_TALKBACK_UP && body_len >= sizeof(Cmon2TalentTalkbackPayload)) {
+        if (!allow_talent_talkback_.load(std::memory_order_acquire)) return false;
+        Cmon2TalentTalkbackPayload tb{};
+        std::memcpy(&tb, body, sizeof(tb));
+        if (tb.frames == 0u || tb.frames > CMON2_TALKBACK_MAX_FRAMES || tb.payload_bytes > CMON2_TALKBACK_MAX_ADPCM_BYTES) {
+            return false;
+        }
+        float dec[CMON2_TALKBACK_MAX_FRAMES]{};
+        if (!decode_talkback_adpcm_mono(tb.adpcm, tb.payload_bytes, tb.frames, dec)) return false;
+        uint32_t w = talent_tb_w_[bus_id].load(std::memory_order_relaxed);
+        const uint32_t r = talent_tb_r_[bus_id].load(std::memory_order_acquire);
+        const uint32_t avail = (w - r) & kTbRingMask;
+        if (avail + tb.frames < kTbRingCap - 8u) {
+            for (uint32_t i = 0u; i < tb.frames; ++i) {
+                talent_tb_ring_[bus_id][w] = dec[i];
+                w = (w + 1u) & kTbRingMask;
+            }
+            talent_tb_w_[bus_id].store(w, std::memory_order_release);
+            active_talent_talkers_mask_.fetch_or(static_cast<uint16_t>(1u << bus_id), std::memory_order_release);
+        }
+        return true;
+    }
+    if (opcode == CMON2_CTRL_ROAMING_REANCHOR_HB && body_len >= sizeof(Cmon2RoamingHeartbeatPayload)) {
+        Cmon2RoamingHeartbeatPayload rm{};
+        std::memcpy(&rm, body, sizeof(rm));
+        /* Instant 0 ms authenticated endpoint migration without dropping session or resetting mix/DSP! */
+        pr.registered     = true;
+        pr.ipv4_net       = src_ipv4_net;
+        pr.ctrl_port_host = src_port_host;
+        if (rm.new_audio_port_host != 0u) pr.audio_port_host = rm.new_audio_port_host;
+        pr.last_hb_ns     = now_ns;
+        roaming_migrations_.fetch_add(1u, std::memory_order_relaxed);
+        heartbeats_rx_.fetch_add(1u, std::memory_order_relaxed);
+        return true;
+    }
     return false;
+}
+
+void ChronoIemServer::render_engineer_pfl_talkback_rt(float *out_l, float *out_r, uint32_t frames) noexcept {
+    if (!out_l || !out_r || frames == 0u) return;
+    std::memset(out_l, 0, frames * sizeof(float));
+    std::memset(out_r, 0, frames * sizeof(float));
+    if (!allow_talent_talkback_.load(std::memory_order_acquire)) {
+        active_talent_talkers_mask_.store(0u, std::memory_order_release);
+        return;
+    }
+    uint16_t mask = 0u;
+    for (uint8_t b = 0u; b < CMON2_MAX_BUSES; ++b) {
+        uint32_t r = talent_tb_r_[b].load(std::memory_order_relaxed);
+        const uint32_t w = talent_tb_w_[b].load(std::memory_order_acquire);
+        const uint32_t avail = (w - r) & kTbRingMask;
+        if (avail == 0u) continue;
+        mask |= static_cast<uint16_t>(1u << b);
+        const uint32_t n = std::min<uint32_t>(frames, avail);
+        for (uint32_t i = 0u; i < n; ++i) {
+            const float s = talent_tb_ring_[b][r];
+            r = (r + 1u) & kTbRingMask;
+            out_l[i] += s;
+            out_r[i] += s;
+        }
+        talent_tb_r_[b].store(r, std::memory_order_release);
+    }
+    for (uint32_t i = 0u; i < frames; ++i) {
+        out_l[i] = std::clamp(out_l[i], -0.98f, 0.98f);
+        out_r[i] = std::clamp(out_r[i], -0.98f, 0.98f);
+    }
+    active_talent_talkers_mask_.store(mask, std::memory_order_release);
 }
 
 void ChronoIemServer::process_matrix_and_dsp_rt(const float *const *in_channels, uint32_t num_channels,
