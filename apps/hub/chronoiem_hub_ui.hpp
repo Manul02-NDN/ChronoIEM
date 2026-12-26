@@ -44,6 +44,14 @@ enum class HubInputSource : uint8_t {
     UlacAoip50210 = 2
 };
 
+struct BusLiveTelemetry {
+    bool     mmap_exclusive = false;
+    uint32_t burst_frames   = 0u;
+    float    hw_dac_ms      = 0.0f;
+    float    wifi_air_ms    = 0.0f;
+    float    true_e2e_ms    = 0.0f;
+};
+
 class ChronoIemHubUi {
 public:
     explicit ChronoIemHubUi(ChronoIemServer &server);
@@ -52,6 +60,13 @@ public:
     void draw(HubCanvas &c);
     bool pointer_down(float x, float y);
     bool press(const std::string &id);
+
+    void set_bus_live_telemetry(uint8_t bus_id, const BusLiveTelemetry &t) noexcept {
+        if (bus_id < CMON2_MAX_BUSES) live_tel_[bus_id] = t;
+    }
+    const BusLiveTelemetry &bus_live_telemetry(uint8_t bus_id) const noexcept {
+        return live_tel_[bus_id < CMON2_MAX_BUSES ? bus_id : 0u];
+    }
 
     void set_dark_theme(bool d) noexcept { dark_theme_ = d; }
     void set_lang_ua(bool ua) noexcept { lang_ua_ = ua; }
@@ -91,6 +106,7 @@ private:
     std::string lan_ip_ = "127.0.0.1";
     std::string current_qr_uri_;
     QrMatrix    current_qr_;
+    std::array<BusLiveTelemetry, CMON2_MAX_BUSES> live_tel_{};
 };
 
 } /* namespace chrono::iem::hub */

@@ -37,7 +37,8 @@ int run_live_tx_stream(const char *dst_ip, uint16_t dst_port, int duration_sec, 
     srv.set_codec(CMON2_CODEC_PCM16);
     srv.set_twin_tail_enabled(true);
     srv.set_xor_fec_enabled(false);
-    if (!srv.start_network(50222u, 50223u)) {
+    /* Bind ctrl port 50221 so mobile APK 10 ms RADIO_AWAKE_HEARTBEAT gets live RTT/2 echo! */
+    if (!srv.start_network(50222u, 50221u)) {
         std::fprintf(stderr, "FAIL: start_network\n");
         return 1;
     }
@@ -177,7 +178,7 @@ int main(int argc, char **argv) {
             ui.layout(1360.0f, 820.0f);
             const int ov = ui.verify_zero_overlaps();
             const int dd = ui.audit_dead_controls();
-            std::printf("CHRONOIEM_HUB_SELF_TEST version=2.1.0 qr_size=%d overlaps=%d dead=%d PASS\n",
+            std::printf("CHRONOIEM_HUB_SELF_TEST version=2.2.0 qr_size=%d overlaps=%d dead=%d PASS\n",
                         ui.current_qr().size, ov, dd);
             return (ov == 0 && dd == 0) ? 0 : 1;
         }
@@ -203,7 +204,7 @@ int main(int argc, char **argv) {
     wc.lpfnWndProc = hub_wnd_proc; wc.hInstance = GetModuleHandleW(nullptr);
     wc.lpszClassName = L"ChronoIemStudioHubWnd"; wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     RegisterClassW(&wc);
-    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"ChronoIEM Studio Hub v2.1",
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"ChronoIEM Studio Hub v2.2",
                                 WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 1360, 820,
                                 nullptr, nullptr, wc.hInstance, &st);
     RECT rc{}; GetClientRect(hwnd, &rc);

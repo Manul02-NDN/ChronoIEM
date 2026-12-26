@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
-project(ChronoIEM VERSION 2.1.0 LANGUAGES C CXX)
+project(ChronoIEM VERSION 2.2.0 LANGUAGES C CXX)
 
-# ChronoIEM v2.1 — Ultra-Low-Latency (< 5 ms) Wi-Fi IEM Core (CMON2 Turbo + Studio Hub + Mobile HAL)
+# ChronoIEM v2.2 — Ultra-Low-Latency (< 5 ms) Wi-Fi IEM Core (CMON2 Turbo + Studio Hub + Pure-MIT Android APK)
 # 100% Sovereign MIT C++20 / C99. Zero third-party dependencies. OS system APIs only.
 
 set(CMAKE_CXX_STANDARD 20)
@@ -68,10 +68,19 @@ target_link_libraries(test_iem_qrcode_and_hub_ui_audit PRIVATE chrono_iem_hub_li
 target_compile_options(test_iem_qrcode_and_hub_ui_audit PRIVATE ${IEM_WARN})
 add_test(NAME test_iem_qrcode_and_hub_ui_audit COMMAND test_iem_qrcode_and_hub_ui_audit)
 
+add_executable(test_iem_shm_bridge_and_session_persistence tests/test_iem_shm_bridge_and_session_persistence.cpp)
+target_link_libraries(test_iem_shm_bridge_and_session_persistence PRIVATE chrono_iem_hub_lib)
+target_compile_options(test_iem_shm_bridge_and_session_persistence PRIVATE ${IEM_WARN})
+add_test(NAME test_iem_shm_bridge_and_session_persistence COMMAND test_iem_shm_bridge_and_session_persistence)
+
 if(WIN32)
     add_test(NAME check_iem_license_imports_and_privacy
         COMMAND powershell -NoProfile -ExecutionPolicy Bypass
             -File ${CMAKE_SOURCE_DIR}/scripts/check_license_and_imports.ps1
             -SourceDir ${CMAKE_SOURCE_DIR}
             -BuildDir ${CMAKE_BINARY_DIR})
+    add_test(NAME test_iem_apk_artifact_and_dex_purity
+        COMMAND powershell -NoProfile -ExecutionPolicy Bypass
+            -File ${CMAKE_SOURCE_DIR}/scripts/test_apk_purity.ps1
+            -SourceDir ${CMAKE_SOURCE_DIR})
 endif()

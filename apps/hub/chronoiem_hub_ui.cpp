@@ -86,7 +86,17 @@ void ChronoIemHubUi::layout(float w, float h) {
         const float cy = body_y + static_cast<float>(row) * (card_h + 8.0f);
         const auto &pr = srv_.peer(static_cast<uint8_t>(b));
 
-        std::string title = "IEM " + std::to_string(b + 1u) + (pr.bluetooth_warn ? " [BT WARN]" : " [Wired]");
+        const auto &lt = live_tel_[b];
+        char meta[96]{};
+        if (lt.burst_frames > 0u) {
+            std::snprintf(meta, sizeof(meta), "IEM %u [%s %df] DAC %.1f / Air %.1f / E2E %.1fms",
+                          b + 1u, lt.mmap_exclusive ? "MMAP-EX" : "SHARED",
+                          static_cast<int>(lt.burst_frames), lt.hw_dac_ms, lt.wifi_air_ms, lt.true_e2e_ms);
+        } else {
+            std::snprintf(meta, sizeof(meta), "IEM %u %s",
+                          b + 1u, pr.bluetooth_warn ? "[BT WARN]" : "[Wired]");
+        }
+        std::string title(meta);
         controls_.push_back(HubControl{
             "hub.bus." + std::to_string(b) + ".sel", title,
             { cx, cy, card_w, card_h - 32.0f },
