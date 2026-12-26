@@ -147,6 +147,6 @@ jobs:
           cp artifacts/linux-x64/chrono_iemd-linux-x86_64 dist_rel/
           cp artifacts/ios-source/ChronoIEM-iOS-Source-XcodeProject.zip dist_rel/
           (cd dist_rel && sha256sum * > SHA256SUMS.txt)
-          gh release create "${GITHUB_REF_NAME}" dist_rel/* \
+          gh release create "${GITHUB_REF_NAME}" -R "${{ github.repository }}" dist_rel/* \
             --title "ChronoIEM ${GITHUB_REF_NAME} — Sovereign < 5 ms Wi-Fi Stage IEM" \
             --notes "Pure-MIT < 5 ms Wi-Fi IEM System: Android EXCLUSIVE MMAP APK (320 KiB, 0 third-party deps), Windows Studio Hub, Linux Xeon Daemon, and iOS RemoteIO + SwiftUI XcodeGen source verified on macos-latest."
