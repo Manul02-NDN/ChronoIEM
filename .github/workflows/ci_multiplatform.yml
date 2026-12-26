@@ -82,7 +82,7 @@ jobs:
       - name: Typecheck & Compile iOS SwiftUI App (arm64-apple-ios16.0-simulator)
         run: |
           SIM_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
-          xcrun --sdk iphonesimulator swiftc -typecheck -target arm64-apple-ios16.0-simulator \
+          xcrun --sdk iphonesimulator swiftc -typecheck -parse-as-library -target arm64-apple-ios16.0-simulator \
             -sdk "$SIM_SDK" mobile/ios/ChronoIEMMonitor/ChronoIEMApp.swift
           echo "[PASS] iOS SwiftUI ChronoIEMApp.swift compiled with 0 errors"
       - name: Package iOS XcodeGen Source Bundle
