@@ -37,6 +37,10 @@ public:
     void set_profile(Cmon2LatencyProfile profile) noexcept;
     void set_asrc_mode(Cmon2AsrcMode mode) noexcept { asrc_mode_.store(mode, std::memory_order_release); }
     Cmon2AsrcMode asrc_mode() const noexcept { return asrc_mode_.load(std::memory_order_acquire); }
+    void set_output_sample_rate(uint32_t out_sr) noexcept {
+        if (out_sr >= 8000u && out_sr <= 192000u) out_sr_.store(out_sr, std::memory_order_release);
+    }
+    uint32_t output_sample_rate() const noexcept { return out_sr_.load(std::memory_order_acquire); }
     void set_target_fill_samples(uint32_t target_smp, uint32_t max_cap_smp) noexcept {
         target_fill_ = target_smp;
         max_cap_fill_ = max_cap_smp;
@@ -66,6 +70,7 @@ private:
     void pop_one_input_sample(float &l, float &r) noexcept;
 
     uint32_t sr_     = 48000u;
+    std::atomic<uint32_t> out_sr_{48000u};
     uint8_t  bus_id_ = 0u;
     uint32_t target_fill_  = 60u;  /* 1.25 ms @ 48 kHz in STAGE_IEM_ULTRA_LOCK */
     uint32_t max_cap_fill_ = 120u; /* 2.50 ms hard anti-bloat cap */

@@ -5,7 +5,7 @@ param(
     [string]$Root = (Split-Path -Parent $PSScriptRoot),
     [string]$SdkDir = "C:\dev\Android\sdk",
     [string]$JdkDir = "C:\dev\Android\jdk-21",
-    [string]$Version = "2.2.0"
+    [string]$Version = "2.3.0"
 )
 $ErrorActionPreference = "Stop"
 

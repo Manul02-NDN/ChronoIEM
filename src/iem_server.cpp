@@ -350,6 +350,8 @@ bool ChronoIemServer::handle_control_packet(const uint8_t *data, size_t len,
         pr.bluetooth_warn   = (hb.headphone_status == CMON2_HP_BLUETOOTH_WARN);
         heartbeats_rx_.fetch_add(1u, std::memory_order_relaxed);
         if (reply_out) {
+            const uint64_t t3 = mono_now_ns();
+            hb.jitter_us_x10 = (t3 >= now_ns) ? static_cast<uint32_t>(t3 - now_ns) : 0u; /* server_proc_ns = t3 - t2 */
             reply_out->resize(sizeof(hb));
             std::memcpy(reply_out->data(), &hb, sizeof(hb));
         }
@@ -709,6 +711,20 @@ void ChronoIemServer::stop_network() {
 #endif
         audio_sock_ = -1;
     }
+}
+
+bool ChronoIemServer::punch_ctrl_peer(const char *ipv4_str, uint16_t ctrl_port) {
+    if (ctrl_sock_ < 0 || !ipv4_str) return false;
+    sockaddr_in dst{};
+    dst.sin_family = AF_INET;
+    dst.sin_port = htons(ctrl_port);
+    if (inet_pton(AF_INET, ipv4_str, &dst.sin_addr) != 1) return false;
+    uint8_t punch[16]{ CMON2_MAGIC_0, CMON2_MAGIC_1, CMON2_MAGIC_2, CMON2_MAGIC_3,
+                       CMON2_VERSION, CMON2_CTRL_DISCOVER_RESP, CMON2_MAX_BUSES, 0u };
+    const int sent = ::sendto(static_cast<int>(ctrl_sock_), reinterpret_cast<const char *>(punch),
+                              static_cast<int>(sizeof(punch)), 0,
+                              reinterpret_cast<sockaddr *>(&dst), sizeof(dst));
+    return sent == static_cast<int>(sizeof(punch));
 }
 
 bool ChronoIemServer::send_bus_packet_udp(uint8_t bus_id, const uint8_t *pkt, size_t len) {

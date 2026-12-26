@@ -1,0 +1,37 @@
+# ChronoIEM Monitor v2.3.0 — Sovereign Pure-MIT iOS Project (XcodeGen)
+# Zero CocoaPods, zero SPM third-party packages. Official Apple system frameworks only.
+name: ChronoIEMMonitor
+options:
+  bundleIdPrefix: org.lanvid
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  ChronoIEMMonitor:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: ChronoIEMApp.swift
+      - path: iem_ios_remoteio.mm
+      - path: ../../src/iem_client.cpp
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.lanvid.chronoiem.ios
+        MARKETING_VERSION: "2.3.0"
+        CURRENT_PROJECT_VERSION: "230"
+        CLANG_CXX_LANGUAGE_STANDARD: c++20
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/../../include"
+          - "$(SRCROOT)/../../src"
+        OTHER_CPLUSPLUSFLAGS: "-O3 -Wall -Wextra -Werror"
+        INFOPLIST_KEY_UIBackgroundModes: "audio"
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "ChronoIEM receives ultra-low-latency (<5 ms) stage audio monitors over local Wi-Fi."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Optional acoustic chirp latency calibration between speaker/earphone and microphone."
+    dependencies:
+      - sdk: AudioToolbox.framework
+      - sdk: AVFAudio.framework
+      - sdk: AVFoundation.framework
+      - sdk: Foundation.framework
+      - sdk: SwiftUI.framework

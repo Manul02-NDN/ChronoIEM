@@ -43,6 +43,8 @@ public class ChronoIemActivity extends Activity {
     private int audioPort = 50220;
     private int ctrlPort = 50221;
     private int busId = 0;
+    private int dacRate = 48000;
+    private boolean chirpProbe = false;
     private String liveStatus = "IDLE | Tap Connect";
 
     private float moreMeVal = 0.72f;
@@ -78,6 +80,8 @@ public class ChronoIemActivity extends Activity {
             audioPort = in.getIntExtra("server_port", 50220);
             ctrlPort = in.getIntExtra("ctrl_port", audioPort + 1);
             busId = in.getIntExtra("bus_id", 0);
+            dacRate = in.getIntExtra("dac_rate", 48000);
+            chirpProbe = in.getBooleanExtra("chirp_probe", false);
             int tab = in.getIntExtra("tab", -1);
             if (tab >= 0 && tab < 4) activeTab = tab;
             if (in.getBooleanExtra("auto_start", false)) {
@@ -94,7 +98,7 @@ public class ChronoIemActivity extends Activity {
         Intent svc = new Intent(this, ChronoIemForegroundService.class);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
         else startService(svc);
-        connected = ChronoIemNative.nativeStart(serverIp, audioPort, ctrlPort, busId, profileIdx);
+        connected = ChronoIemNative.nativeStart(serverIp, audioPort, ctrlPort, busId, profileIdx, dacRate, chirpProbe);
         ChronoIemNative.nativeSetHeadphoneStatus(bluetoothWarn ? 2 : 1);
         liveStatus = ChronoIemNative.nativeGetStatusLine();
     }
@@ -188,7 +192,7 @@ public class ChronoIemActivity extends Activity {
             float topY = h * 0.055f;
             tmpRect.set(20f, topY, w - 20f, topY + 120f);
             c.drawRoundRect(tmpRect, 18f, 18f, pCard);
-            c.drawText("ChronoIEM Monitor v2.2.0 • Bus " + (busId + 1), w * 0.5f, topY + 52f, pText);
+            c.drawText("ChronoIEM Monitor v2.3.0 • Bus " + (busId + 1), w * 0.5f, topY + 52f, pText);
             c.drawText(liveStatus, w * 0.5f, topY + 98f, pSub);
 
             float bodyTop = topY + 140f;

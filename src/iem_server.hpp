@@ -118,6 +118,7 @@ public:
     bool start_network(uint16_t audio_port = CMON2_PORT_AUDIO_DEFAULT,
                        uint16_t ctrl_port  = CMON2_PORT_CTRL_DEFAULT);
     void stop_network();
+    bool punch_ctrl_peer(const char *ipv4_str, uint16_t ctrl_port = CMON2_PORT_CTRL_DEFAULT);
     bool send_bus_packet_udp(uint8_t bus_id, const uint8_t *pkt, size_t len);
 
     QosStatusInfo qos_status() const noexcept { return qos_info_; }

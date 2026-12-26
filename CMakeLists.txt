@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
-project(ChronoIEM VERSION 2.2.0 LANGUAGES C CXX)
+project(ChronoIEM VERSION 2.3.0 LANGUAGES C CXX)
 
-# ChronoIEM v2.2 — Ultra-Low-Latency (< 5 ms) Wi-Fi IEM Core (CMON2 Turbo + Studio Hub + Pure-MIT Android APK)
+# ChronoIEM v2.3 — Certified Ultra-Low-Latency (< 5 ms) Wi-Fi IEM System (CMON2 Turbo + 96kHz MMAP + Chirp + Quasi-TDMA)
 # 100% Sovereign MIT C++20 / C99. Zero third-party dependencies. OS system APIs only.
 
 set(CMAKE_CXX_STANDARD 20)
@@ -56,7 +56,9 @@ foreach(t
     test_iem_winsock_qos2_and_hmac_security
     test_iem_hardware_latency_chirp_probe
     test_iem_turbo_05ms_twintail_and_simd_speedup
-    test_iem_mobile_direct_callback_hal_contract)
+    test_iem_mobile_direct_callback_hal_contract
+    test_iem_quasi_tdma_8buses_and_minrtt_clock
+    test_iem_96khz_dac_upsample_e2e)
     add_executable(${t} tests/${t}.cpp)
     target_link_libraries(${t} PRIVATE chrono_iem)
     target_compile_options(${t} PRIVATE ${IEM_WARN})

@@ -189,8 +189,9 @@ void ChronoIemClient::render_audio_rt(float *out_l, float *out_r, uint32_t frame
             last_fill_.store(fill, std::memory_order_relaxed);
             return;
         }
-        /* Prime ASRC history (8-tap Turbo or 32-tap Quality) */
-        const uint32_t prime_taps = (asrc_mode_.load(std::memory_order_relaxed) == IEM_ASRC_TURBO_8TAP)
+        /* Prime ASRC history (8-tap Turbo for 1:1 rate, 32-tap Quality for 48->96kHz upsampling) */
+        const uint32_t out_sr_p = out_sr_.load(std::memory_order_relaxed);
+        const uint32_t prime_taps = (asrc_mode_.load(std::memory_order_relaxed) == IEM_ASRC_TURBO_8TAP && out_sr_p == sr_)
                                     ? PolyphaseAsrc8::kTaps : PolyphaseAsrc32::kTaps;
         for (uint32_t k = 0u; k < prime_taps && fill > 0u; ++k) {
             float sl = 0.0f, sr = 0.0f;
@@ -215,8 +216,12 @@ void ChronoIemClient::render_audio_rt(float *out_l, float *out_r, uint32_t frame
         buf_snaps_.fetch_add(1u, std::memory_order_relaxed);
     }
 
+    const uint32_t out_sr = out_sr_.load(std::memory_order_relaxed);
+    const double base_ratio = static_cast<double>(sr_) / static_cast<double>(out_sr > 0u ? out_sr : sr_);
+    const uint32_t needed_in = static_cast<uint32_t>(std::ceil(static_cast<double>(frames) * base_ratio)) + 4u;
+
     /* Handle multi-millisecond radio stall via Causal Micro-PLC */
-    if (fill < frames + 4u) {
+    if (fill < needed_in) {
         if (!in_plc_) {
             in_plc_ = true;
             plc_decay_ = 1.0f;
@@ -249,9 +254,10 @@ void ChronoIemClient::render_audio_rt(float *out_l, float *out_r, uint32_t frame
     pll_ratio_      = std::clamp(1.0 + err * 2.0e-5 + pll_integrator_, 0.9990, 1.0010);
     pll_ppm_.store(static_cast<float>((pll_ratio_ - 1.0) * 1.0e6), std::memory_order_relaxed);
 
-    const bool use_turbo8 = (asrc_mode_.load(std::memory_order_relaxed) == IEM_ASRC_TURBO_8TAP);
+    const bool use_turbo8 = (asrc_mode_.load(std::memory_order_relaxed) == IEM_ASRC_TURBO_8TAP) && (out_sr == sr_);
+    const double step_ratio = base_ratio * pll_ratio_;
     for (uint32_t i = 0u; i < frames; ++i) {
-        asrc_frac_ += pll_ratio_;
+        asrc_frac_ += step_ratio;
         while (asrc_frac_ >= 1.0) {
             float sl = 0.0f, sr = 0.0f;
             pop_one_input_sample(sl, sr);
@@ -332,12 +338,20 @@ void chrono_iem_client_set_asrc_mode(ChronoIemClientHandle *h, Cmon2AsrcMode mod
     if (h) h->impl.set_asrc_mode(mode);
 }
 
+void chrono_iem_client_set_output_sample_rate(ChronoIemClientHandle *h, uint32_t output_sample_rate) {
+    if (h) h->impl.set_output_sample_rate(output_sample_rate);
+}
+
 void chrono_iem_client_set_target_fill(ChronoIemClientHandle *h, uint32_t target_smp, uint32_t max_cap_smp) {
     if (h) h->impl.set_target_fill_samples(target_smp, max_cap_smp);
 }
 
 void chrono_iem_client_set_dac_hw_ms(ChronoIemClientHandle *h, float dac_hw_ms) {
     if (h) h->impl.set_dac_hw_ms(dac_hw_ms);
+}
+
+void chrono_iem_client_set_net_oneway_ms(ChronoIemClientHandle *h, float net_oneway_ms) {
+    if (h) h->impl.set_net_oneway_ms_estimate(net_oneway_ms);
 }
 
 void chrono_iem_client_set_headphone_status(ChronoIemClientHandle *h, Cmon2HeadphoneStatus st) {

@@ -9,7 +9,8 @@ public final class ChronoIemNative {
         System.loadLibrary("chrono_iem_jni");
     }
 
-    public static native boolean nativeStart(String serverIp, int audioPort, int ctrlPort, int busId, int profile);
+    public static native boolean nativeStart(String serverIp, int audioPort, int ctrlPort, int busId, int profile,
+                                             int dacRate, boolean chirpProbe);
     public static native void nativeStop();
     public static native void nativeSetHeadphoneStatus(int status);
     public static native String nativeGetStatusLine();
