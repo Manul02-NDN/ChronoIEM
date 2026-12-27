@@ -141,8 +141,8 @@ private:
 
     /* Seamless Wi-Fi Roaming state */
     std::atomic<uint32_t> roam_reanchors_{0u};
-    float                 last_out_l_{0.0f};
-    float                 last_out_r_{0.0f};
+    [[maybe_unused]] float last_out_l_{0.0f};
+    [[maybe_unused]] float last_out_r_{0.0f};
 };
 
 } /* namespace chrono::iem */
