@@ -9,16 +9,30 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(MSVC)
-    set(IEM_WARN /W4 /WX /permissive- /utf-8 /arch:AVX2 /wd4324)
+    set(IEM_WARN /W4 /WX /permissive- /utf-8 /wd4324)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
     set(IEM_WARN -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+set(_IEM_IS_X86_64 FALSE)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64" OR CMAKE_OSX_ARCHITECTURES MATCHES "x86_64" OR (MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT CMAKE_GENERATOR_PLATFORM MATCHES "ARM64"))
+    set(_IEM_IS_X86_64 TRUE)
 endif()
 
 add_library(chrono_iem STATIC
     src/iem_server.cpp
     src/iem_client.cpp
 )
+if(_IEM_IS_X86_64)
+    target_sources(chrono_iem PRIVATE src/iem_simd_avx2.cpp)
+    target_compile_definitions(chrono_iem PUBLIC IEM_HAVE_RUNTIME_AVX2=1)
+    if(MSVC)
+        set_source_files_properties(src/iem_simd_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+    else()
+        set_source_files_properties(src/iem_simd_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma")
+    endif()
+endif()
 target_include_directories(chrono_iem PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -60,7 +74,8 @@ foreach(t
     test_iem_quasi_tdma_8buses_and_minrtt_clock
     test_iem_96khz_dac_upsample_e2e
     test_iem_talent_ptt_talkback_return
-    test_iem_seamless_wifi_ap_roaming)
+    test_iem_seamless_wifi_ap_roaming
+    test_arch03b_simd_cpuid_equivalence)
     add_executable(${t} tests/${t}.cpp)
     target_link_libraries(${t} PRIVATE chrono_iem)
     target_compile_options(${t} PRIVATE ${IEM_WARN})

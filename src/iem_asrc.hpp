@@ -13,9 +13,10 @@
 #include <cstdint>
 #include <cstring>
 
-#if defined(__AVX2__)
-#include <immintrin.h>
-#elif defined(__ARM_NEON)
+#include "iem_cpu_simd.hpp"
+#include "iem_simd_avx2.hpp"
+
+#if defined(__ARM_NEON)
 #include <arm_neon.h>
 #endif
 
@@ -59,22 +60,7 @@ public:
         const float *xl = &hist_l_[wpos_];
         const float *xr = &hist_r_[wpos_];
 
-#if defined(__AVX2__)
-        const __m256 va = _mm256_set1_ps(alpha);
-        const __m256 vb = _mm256_set1_ps(beta);
-        __m256 acc_l = _mm256_setzero_ps();
-        __m256 acc_r = _mm256_setzero_ps();
-        for (uint32_t k = 0u; k < kTaps; k += 8u) {
-            const __m256 vh = _mm256_fmadd_ps(_mm256_load_ps(h1 + k), va, _mm256_mul_ps(_mm256_load_ps(h0 + k), vb));
-            acc_l = _mm256_fmadd_ps(_mm256_loadu_ps(xl + k), vh, acc_l);
-            acc_r = _mm256_fmadd_ps(_mm256_loadu_ps(xr + k), vh, acc_r);
-        }
-        alignas(32) float tl[8], tr[8];
-        _mm256_store_ps(tl, acc_l);
-        _mm256_store_ps(tr, acc_r);
-        out_l = tl[0]+tl[1]+tl[2]+tl[3]+tl[4]+tl[5]+tl[6]+tl[7];
-        out_r = tr[0]+tr[1]+tr[2]+tr[3]+tr[4]+tr[5]+tr[6]+tr[7];
-#elif defined(__ARM_NEON)
+#if defined(__ARM_NEON)
         const float32x4_t va = vdupq_n_f32(alpha);
         const float32x4_t vb = vdupq_n_f32(beta);
         float32x4_t acc_l = vdupq_n_f32(0.0f);
@@ -87,6 +73,12 @@ public:
         out_l = vaddvq_f32(acc_l);
         out_r = vaddvq_f32(acc_r);
 #else
+#if defined(IEM_HAVE_RUNTIME_AVX2)
+        if (ciem::simd::cpu_has_avx2_fma()) {
+            ciem::simd::asrc_eval32_avx2(h0, h1, xl, xr, alpha, beta, out_l, out_r);
+            return;
+        }
+#endif
         float sl = 0.0f, sr = 0.0f;
         for (uint32_t k = 0u; k < kTaps; ++k) {
             const float hk = h0[k] * beta + h1[k] * alpha;
@@ -181,17 +173,7 @@ public:
         const float *xl = &hist_l_[wpos_];
         const float *xr = &hist_r_[wpos_];
 
-#if defined(__AVX2__)
-        const __m256 vh = _mm256_fmadd_ps(_mm256_load_ps(h1), _mm256_set1_ps(alpha),
-                                          _mm256_mul_ps(_mm256_load_ps(h0), _mm256_set1_ps(beta)));
-        const __m256 ml = _mm256_mul_ps(_mm256_loadu_ps(xl), vh);
-        const __m256 mr = _mm256_mul_ps(_mm256_loadu_ps(xr), vh);
-        alignas(32) float tl[8], tr[8];
-        _mm256_store_ps(tl, ml);
-        _mm256_store_ps(tr, mr);
-        out_l = (tl[0]+tl[1]) + (tl[2]+tl[3]) + (tl[4]+tl[5]) + (tl[6]+tl[7]);
-        out_r = (tr[0]+tr[1]) + (tr[2]+tr[3]) + (tr[4]+tr[5]) + (tr[6]+tr[7]);
-#elif defined(__ARM_NEON)
+#if defined(__ARM_NEON)
         const float32x4_t va = vdupq_n_f32(alpha);
         const float32x4_t vb = vdupq_n_f32(beta);
         const float32x4_t vh0 = vmlaq_f32(vmulq_f32(vld1q_f32(h0), vb), vld1q_f32(h1), va);
@@ -201,6 +183,12 @@ public:
         out_l = vaddvq_f32(al);
         out_r = vaddvq_f32(ar);
 #else
+#if defined(IEM_HAVE_RUNTIME_AVX2)
+        if (ciem::simd::cpu_has_avx2_fma()) {
+            ciem::simd::asrc_eval8_avx2(h0, h1, xl, xr, alpha, beta, out_l, out_r);
+            return;
+        }
+#endif
         float sl = 0.0f, sr = 0.0f;
         for (uint32_t k = 0u; k < kTaps; ++k) {
             const float hk = h0[k] * beta + h1[k] * alpha;
