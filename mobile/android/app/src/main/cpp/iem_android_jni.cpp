@@ -11,6 +11,7 @@
 #include "chrono_iem/iem_min_rtt_clock.hpp"
 #include "iem_crypto.hpp"
 #include "iem_latency_probe.hpp"
+#include "chrono_iem/lv_diag_flight_recorder.h"
 
 #include <aaudio/AAudio.h>
 #include <android/log.h>
@@ -123,6 +124,8 @@ struct LiveAndroidIemState {
             }
             const int32_t xr = AAudioStream_getXRunCount(s);
             if (xr - self->last_xruns > 2) {
+                LV_DIAG_RECORD(0u, LV_DIAG_DOM_AUDIO_RT, LV_DIAG_EVT_XRUN, xr, self->buf_frames);
+                LV_DIAG_COUNTER_INC(LV_DIAG_CTR_AUDIO_XRUNS);
                 const int32_t cur = AAudioStream_getBufferSizeInFrames(s);
                 if (cur < self->burst_frames * 2) {
                     AAudioStream_setBufferSizeInFrames(s, self->burst_frames * 2);
@@ -483,6 +486,21 @@ JNIEXPORT jstring JNICALL Java_org_lanvid_chronoiem_ChronoIemNative_nativeGetSta
                       tel.packets_received, xr);
     }
     return env->NewStringUTF(buf);
+}
+
+JNIEXPORT void JNICALL Java_org_lanvid_chronoiem_ChronoIemNative_nativeSetDiagPolicy(JNIEnv *, jclass, jboolean enabled) {
+    (void)lv_diag_set_policy_enabled(enabled == JNI_TRUE ? 1 : 0);
+}
+
+JNIEXPORT jboolean JNICALL Java_org_lanvid_chronoiem_ChronoIemNative_nativeExportDiag(JNIEnv *env, jclass, jstring jpath) {
+    if (!jpath) return JNI_FALSE;
+    const char *cpath = env->GetStringUTFChars(jpath, nullptr);
+    int ok = 0;
+    if (cpath) {
+        ok = lv_diag_export_report(cpath, "{\"app\":\"ChronoIEMAndroid\"}");
+        env->ReleaseStringUTFChars(jpath, cpath);
+    }
+    return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 } /* extern "C" */

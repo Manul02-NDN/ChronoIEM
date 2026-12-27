@@ -14,4 +14,6 @@ public final class ChronoIemNative {
     public static native void nativeStop();
     public static native void nativeSetHeadphoneStatus(int status);
     public static native String nativeGetStatusLine();
+    public static native void nativeSetDiagPolicy(boolean enabled);
+    public static native boolean nativeExportDiag(String outPath);
 }

@@ -11,8 +11,10 @@
 package org.lanvid.chronoiem;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -91,7 +93,35 @@ public class ChronoIemActivity extends Activity {
 
         stageView = new StageView(this);
         setContentView(stageView);
+        maybeShowDiagnosticsConsent(in != null && in.getBooleanExtra("auto_start", false));
         handler.post(uiTicker);
+    }
+
+    private void maybeShowDiagnosticsConsent(boolean autoStart) {
+        SharedPreferences prefs = getSharedPreferences("lv_diag_policy", Context.MODE_PRIVATE);
+        boolean shown = prefs.getBoolean("consent_shown", false);
+        boolean enabled = prefs.getBoolean("enabled", false);
+        ChronoIemNative.nativeSetDiagPolicy(enabled);
+        if (shown || autoStart) return;
+        String title = langUa ? "Діагностика Flight Recorder" : "Flight Recorder Diagnostics";
+        String msg = langUa
+                ? "Дозволити локальний кільцевий запис діагностики (<= 8 МіБ, 0 хмарної телеметрії, 0 приватних IP)? Ви можете змінити це в будь-який момент."
+                : "Enable local ring-buffer diagnostics (<= 8 MiB, 0 cloud telemetry, 0 private IPs)? You can toggle this at any time.";
+        String yesBtn = langUa ? "Увімкнути" : "Enable";
+        String noBtn = langUa ? "Вимкнути (0 записів)" : "Disable (0 writes)";
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(msg)
+                .setCancelable(false)
+                .setPositiveButton(yesBtn, (d, w) -> {
+                    prefs.edit().putBoolean("consent_shown", true).putBoolean("enabled", true).apply();
+                    ChronoIemNative.nativeSetDiagPolicy(true);
+                })
+                .setNegativeButton(noBtn, (d, w) -> {
+                    prefs.edit().putBoolean("consent_shown", true).putBoolean("enabled", false).apply();
+                    ChronoIemNative.nativeSetDiagPolicy(false);
+                })
+                .show();
     }
 
     private void startIemSession() {

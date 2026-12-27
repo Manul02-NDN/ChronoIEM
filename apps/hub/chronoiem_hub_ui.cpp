@@ -4,6 +4,7 @@
  * Copyright (c) 2026 ChronoIEM / LanVid Contributors. Licensed under the MIT License.
  */
 #include "chronoiem_hub_ui.hpp"
+#include "chrono_iem/lv_diag_flight_recorder.h"
 
 #include <algorithm>
 #include <cmath>
@@ -73,6 +74,14 @@ void ChronoIemHubUi::layout(float w, float h) {
                                     { insp_x + 12.0f, body_y + 282.0f, insp_w - 24.0f, 30.0f }, false, false });
     controls_.push_back(HubControl{ "hub.insp.guard", lang_ua_ ? "Hearing Guard -1dB" : "Hearing Guard -1dB",
                                     { insp_x + 12.0f, body_y + 320.0f, insp_w - 24.0f, 30.0f }, true, false });
+    const bool diag_on = (lv_diag_is_enabled_fast() != 0);
+    controls_.push_back(HubControl{ "hub.insp.diag_policy",
+                                    diag_on ? (lang_ua_ ? "Діагностика: ON" : "Diagnostics: ON")
+                                            : (lang_ua_ ? "Діагностика: OFF" : "Diagnostics: OFF"),
+                                    { insp_x + 12.0f, body_y + 358.0f, insp_w - 24.0f, 30.0f }, diag_on, false });
+    controls_.push_back(HubControl{ "hub.insp.diag_export",
+                                    lang_ua_ ? "Експортувати діагностику (.lvdiag)" : "Export Diagnostics (.lvdiag)",
+                                    { insp_x + 12.0f, body_y + 396.0f, insp_w - 24.0f, 30.0f }, false, false });
 
     /* Left 4x4 Grid of 16 Musician IEM Cards */
     const float grid_w = insp_x - pad * 2.0f;
@@ -111,6 +120,7 @@ void ChronoIemHubUi::layout(float w, float h) {
 }
 
 void ChronoIemHubUi::draw(HubCanvas &c) {
+    lv_diag_ui_heartbeat();
     const HubColor bg   = dark_theme_ ? HubColor{ 0.122f, 0.122f, 0.122f, 1.0f } : HubColor{ 0.953f, 0.953f, 0.965f, 1.0f };
     const HubColor card = dark_theme_ ? HubColor{ 0.149f, 0.149f, 0.149f, 1.0f } : HubColor{ 1.0f, 1.0f, 1.0f, 1.0f };
     const HubColor brd  = dark_theme_ ? HubColor{ 0.25f, 0.27f, 0.30f, 1.0f } : HubColor{ 0.78f, 0.80f, 0.84f, 1.0f };
@@ -192,6 +202,14 @@ bool ChronoIemHubUi::press(const std::string &id) {
         if (id == "hub.insp.eq") cfg.eq_gain_db[2] = (cfg.eq_gain_db[2] > 0.5f) ? 0.0f : 2.5f;
         else cfg.limiter_ceiling_db = (cfg.limiter_ceiling_db < -3.0f) ? -1.0f : -6.0f;
         srv_.set_personal_dsp(selected_bus_, cfg);
+        return true;
+    }
+    if (id == "hub.insp.diag_policy") {
+        (void)lv_diag_set_policy_enabled(lv_diag_is_enabled_fast() != 0 ? 0 : 1);
+        return true;
+    }
+    if (id == "hub.insp.diag_export") {
+        (void)lv_diag_export_report("ChronoIEM_diagnostics.lvdiag", "{\"app\":\"ChronoIEMHub\"}");
         return true;
     }
     if (id.rfind("hub.bus.", 0) == 0) {
