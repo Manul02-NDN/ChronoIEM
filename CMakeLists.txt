@@ -55,6 +55,7 @@ add_executable(ChronoIEM_Hub apps/hub/chronoiem_hub_main.cpp)
 target_link_libraries(ChronoIEM_Hub PRIVATE chrono_iem_hub_lib)
 target_compile_options(ChronoIEM_Hub PRIVATE ${IEM_WARN})
 if(WIN32)
+    target_sources(ChronoIEM_Hub PRIVATE assets/icons/ChronoIEM_Hub.rc)
     target_link_libraries(ChronoIEM_Hub PRIVATE d2d1 dwrite user32 gdi32)
 endif()
 

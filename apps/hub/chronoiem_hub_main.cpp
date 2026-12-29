@@ -260,13 +260,19 @@ int main(int argc, char **argv) {
                                 DWRITE_FONT_STRETCH_NORMAL, 12.0f, L"en-us", &st.fmt);
         if (st.fmt) st.fmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     }
+    HINSTANCE hinst = GetModuleHandleW(nullptr);
+    HICON h_icon_big = static_cast<HICON>(LoadImageW(hinst, MAKEINTRESOURCEW(101), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
+    HICON h_icon_sm  = static_cast<HICON>(LoadImageW(hinst, MAKEINTRESOURCEW(101), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
     WNDCLASSW wc{};
-    wc.lpfnWndProc = hub_wnd_proc; wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpfnWndProc = hub_wnd_proc; wc.hInstance = hinst;
     wc.lpszClassName = L"ChronoIemStudioHubWnd"; wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
+    wc.hIcon = h_icon_big;
     RegisterClassW(&wc);
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"ChronoIEM Studio Hub v2.2",
                                 WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 1360, 820,
                                 nullptr, nullptr, wc.hInstance, &st);
+    if (hwnd && h_icon_big) SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(h_icon_big));
+    if (hwnd && h_icon_sm)  SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(h_icon_sm));
     RECT rc{}; GetClientRect(hwnd, &rc);
     if (st.d2d) {
         st.d2d->CreateHwndRenderTarget(D2D1::RenderTargetProperties(),
