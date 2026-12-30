@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -72,6 +73,10 @@ public:
     void set_lang_ua(bool ua) noexcept { lang_ua_ = ua; }
     void set_ui_scale(float sc) noexcept { ui_scale_ = sc; }
     void set_lan_ip(const std::string &ip) { lan_ip_ = ip; rebuild_qr(); }
+    void set_file_action_handler(std::function<void(const std::string &)> cb) { on_file_action_ = std::move(cb); }
+    void set_active_scene_name(const std::string &name) { active_scene_name_ = name; }
+    void close_menus() noexcept { files_menu_open_ = false; }
+    bool files_menu_open() const noexcept { return files_menu_open_; }
 
     bool dark_theme() const noexcept { return dark_theme_; }
     bool lang_ua() const noexcept { return lang_ua_; }
@@ -89,13 +94,18 @@ private:
 
     ChronoIemServer &srv_;
     std::vector<HubControl> controls_;
+    std::vector<HubControl> popup_controls_;
     HubRect qr_rect_{};
+    HubRect popup_rect_{};
 
     float width_  = 1360.0f;
     float height_ = 820.0f;
     bool  dark_theme_ = true;
     bool  lang_ua_    = true;
     float ui_scale_   = 1.0f;
+    bool  files_menu_open_ = false;
+    std::string active_scene_name_;
+    std::function<void(const std::string &)> on_file_action_;
 
     HubInputSource input_src_ = HubInputSource::WasapiLive;
     bool  turbo_mode_  = true;  /* 0.50 ms + Twin-Tail + 8-tap ASRC */

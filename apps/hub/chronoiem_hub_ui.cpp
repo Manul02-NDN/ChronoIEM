@@ -5,11 +5,13 @@
  */
 #include "chronoiem_hub_ui.hpp"
 #include "chrono_iem/lv_diag_flight_recorder.h"
+#include <lanvid/fs_utf8.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 
 namespace chrono::iem::hub {
 
@@ -51,6 +53,7 @@ void ChronoIemHubUi::layout(float w, float h) {
 
     const char *src_lbl = (input_src_ == HubInputSource::WasapiLive) ? "In: WASAPI"
                         : (input_src_ == HubInputSource::StudioShmV2 ? "In: SHM v2" : "In: AoIP :50210");
+    add_btn("hub.files",    lang_ua_ ? "Файли ▾" : "Files ▾", 88.0f, files_menu_open_);
     add_btn("hub.input",    src_lbl, 108.0f, true);
     add_btn("hub.profile",  turbo_mode_ ? "Turbo 0.5ms" : "Stage 1.0ms", 104.0f, turbo_mode_);
     add_btn("hub.talk.all", lang_ua_ ? "TALK ALL (-12dB)" : "TALK TO ALL (-12dB)", 148.0f, talk_all_, talk_all_);
@@ -60,6 +63,23 @@ void ChronoIemHubUi::layout(float w, float h) {
     char sc_buf[16];
     std::snprintf(sc_buf, sizeof(sc_buf), "%.0f%%", ui_scale_ * 100.0f);
     add_btn("hub.scale",    sc_buf, 54.0f, false);
+
+    /* Top-Z Files dropdown popup items (kept separate from controls_ so base layout overlaps == 0) */
+    popup_controls_.clear();
+    const float pop_x = pad;
+    const float pop_y = pad + top_h + 4.0f;
+    const float pop_w = 246.0f;
+    const float item_h = 30.0f;
+    auto add_pop = [&](const std::string &id, const std::string &lbl) {
+        const float iy = pop_y + 4.0f + static_cast<float>(popup_controls_.size()) * (item_h + 2.0f);
+        popup_controls_.push_back(HubControl{ id, lbl, { pop_x + 4.0f, iy, pop_w - 8.0f, item_h }, false, false });
+    };
+    add_pop("hub.file.open",        lang_ua_ ? "Відкрити сцену... (Ctrl+O)"    : "Open Scene... (Ctrl+O)");
+    add_pop("hub.file.save",        lang_ua_ ? "Зберегти (Ctrl+S)"             : "Save (Ctrl+S)");
+    add_pop("hub.file.save_as",     lang_ua_ ? "Зберегти як... (Ctrl+Shift+S)" : "Save As... (Ctrl+Shift+S)");
+    add_pop("hub.file.presets_dir", lang_ua_ ? "Відкрити папку пресетів"       : "Open Presets Folder");
+    add_pop("hub.file.diag_export", lang_ua_ ? "Експорт діагностики (.lvdiag)" : "Export Diagnostics (.lvdiag)");
+    popup_rect_ = { pop_x, pop_y, pop_w, 8.0f + static_cast<float>(popup_controls_.size()) * (item_h + 2.0f) };
 
     /* Right Inspector / QR Pairing Panel */
     const float insp_w = 270.0f;
@@ -149,9 +169,37 @@ void ChronoIemHubUi::draw(HubCanvas &c) {
             }
         }
     }
+
+    /* Draw Files Dropdown Menu on top Z-layer when open */
+    if (files_menu_open_) {
+        const HubColor pop_bg = dark_theme_ ? HubColor{ 0.10f, 0.11f, 0.13f, 0.98f } : HubColor{ 0.98f, 0.98f, 0.99f, 0.98f };
+        c.fill_rect(popup_rect_, pop_bg);
+        c.stroke_rect(popup_rect_, act, 1.5f);
+        for (const auto &item : popup_controls_) {
+            c.fill_rect(item.rect, card);
+            c.stroke_rect(item.rect, brd, 1.0f);
+            c.text(item.rect, "  " + item.label, txt, false);
+        }
+    }
 }
 
 bool ChronoIemHubUi::pointer_down(float x, float y) {
+    if (files_menu_open_) {
+        for (const auto &item : popup_controls_) {
+            if (x >= item.rect.x && x <= item.rect.x + item.rect.w &&
+                y >= item.rect.y && y <= item.rect.y + item.rect.h) {
+                files_menu_open_ = false;
+                return press(item.id);
+            }
+        }
+        /* Clicking outside the popup closes it */
+        const bool on_files_btn = (!controls_.empty() &&
+            x >= controls_[0].rect.x && x <= controls_[0].rect.x + controls_[0].rect.w &&
+            y >= controls_[0].rect.y && y <= controls_[0].rect.y + controls_[0].rect.h);
+        files_menu_open_ = false;
+        if (on_files_btn) return true;
+        return true;
+    }
     for (const auto &ctrl : controls_) {
         if (x >= ctrl.rect.x && x <= ctrl.rect.x + ctrl.rect.w &&
             y >= ctrl.rect.y && y <= ctrl.rect.y + ctrl.rect.h) {
@@ -162,6 +210,22 @@ bool ChronoIemHubUi::pointer_down(float x, float y) {
 }
 
 bool ChronoIemHubUi::press(const std::string &id) {
+    if (id == "hub.files") {
+        files_menu_open_ = !files_menu_open_;
+        return true;
+    }
+    if (id == "hub.file.open" || id == "hub.file.save" || id == "hub.file.save_as" ||
+        id == "hub.file.presets_dir" || id == "hub.file.diag_export") {
+        files_menu_open_ = false;
+        if (on_file_action_) {
+            on_file_action_(id);
+        } else if (id == "hub.file.diag_export") {
+            const std::filesystem::path diag_dir = lanvid::fs::utf8_to_path(lanvid::fs::user_documents_dir("ChronoIEM/Diagnostics"));
+            const std::string diag_path = lanvid::fs::path_to_utf8(diag_dir / L"ChronoIEM_diagnostics.lvdiag");
+            (void)lv_diag_export_report(diag_path.c_str(), "{\"app\":\"ChronoIEMHub\"}");
+        }
+        return true;
+    }
     if (id == "hub.input") {
         input_src_ = static_cast<HubInputSource>((static_cast<int>(input_src_) + 1) % 3);
         return true;
@@ -209,7 +273,13 @@ bool ChronoIemHubUi::press(const std::string &id) {
         return true;
     }
     if (id == "hub.insp.diag_export") {
-        (void)lv_diag_export_report("ChronoIEM_diagnostics.lvdiag", "{\"app\":\"ChronoIEMHub\"}");
+        if (on_file_action_) {
+            on_file_action_("hub.file.diag_export");
+        } else {
+            const std::filesystem::path diag_dir = lanvid::fs::utf8_to_path(lanvid::fs::user_documents_dir("ChronoIEM/Diagnostics"));
+            const std::string diag_path = lanvid::fs::path_to_utf8(diag_dir / L"ChronoIEM_diagnostics.lvdiag");
+            (void)lv_diag_export_report(diag_path.c_str(), "{\"app\":\"ChronoIEMHub\"}");
+        }
         return true;
     }
     if (id.rfind("hub.bus.", 0) == 0) {

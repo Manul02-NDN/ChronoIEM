@@ -10,12 +10,14 @@
 #define CHRONO_IEM_SHM_BRIDGE_HPP
 
 #include "iem_server.hpp"
+#include <lanvid/fs_utf8.hpp>
 
 #include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -201,6 +203,19 @@ struct IemBusShowConfig {
     std::vector<IemBusSendEntry> sends;
 };
 
+inline std::string default_iem_config_path() {
+    const std::filesystem::path dir = lanvid::fs::utf8_to_path(lanvid::fs::user_appdata_dir("LanVid/ChronoIEM"));
+    return lanvid::fs::path_to_utf8(dir / L"hub_state.iemshow");
+}
+
+inline std::string default_iem_presets_dir() {
+    return lanvid::fs::user_documents_dir("ChronoIEM/Presets");
+}
+
+inline std::string default_iem_diagnostics_dir() {
+    return lanvid::fs::user_documents_dir("ChronoIEM/Diagnostics");
+}
+
 struct IemShowState {
     std::string show_name = "Default Stage Show";
     std::array<IemBusShowConfig, CMON2_MAX_BUSES> buses;
@@ -221,35 +236,57 @@ struct IemShowState {
     }
 
     bool save_iemshow(const std::string &path) const {
-        std::ofstream ofs(path, std::ios::out | std::ios::trunc);
-        if (!ofs.is_open()) return false;
-        ofs << "CHRONO_IEM_SHOW_V2\n";
-        ofs << "SHOW=" << show_name << "\n";
-        for (uint32_t b = 0u; b < CMON2_MAX_BUSES; ++b) {
-            const auto &cfg = buses[b];
-            ofs << "BUS=" << b << "|" << cfg.name
-                << "|" << cfg.more_me.my_channel_id << "|" << cfg.more_me.more_me_db << "|" << cfg.more_me.band_backing_db
-                << "|" << cfg.dsp.hpf_hz << "|" << cfg.dsp.eq_gain_db[0] << "|" << cfg.dsp.eq_gain_db[1]
-                << "|" << cfg.dsp.eq_gain_db[2] << "|" << cfg.dsp.eq_gain_db[3]
-                << "|" << cfg.dsp.room_mix << "|" << cfg.dsp.limiter_ceiling_db
-                << "|" << cfg.dsp.room_size << "\n";
-            for (const auto &s : cfg.sends) {
-                ofs << "SEND=" << b << "|" << s.channel_id << "|" << s.gain_db << "|" << s.pan
-                    << "|" << static_cast<unsigned>(s.mute) << "\n";
-            }
+        if (path.empty()) return false;
+        const std::filesystem::path target = lanvid::fs::utf8_to_path(path);
+        std::error_code ec;
+        if (target.has_parent_path()) {
+            std::filesystem::create_directories(target.parent_path(), ec);
         }
-        ofs.flush();
-        return ofs.good();
+        std::filesystem::path tmp = target;
+        tmp += L".tmp";
+        {
+            std::ofstream ofs(tmp, std::ios::out | std::ios::binary | std::ios::trunc);
+            if (!ofs.is_open()) return false;
+            ofs << "CHRONO_IEM_SHOW_V2\n";
+            ofs << "SHOW=" << show_name << "\n";
+            for (uint32_t b = 0u; b < CMON2_MAX_BUSES; ++b) {
+                const auto &cfg = buses[b];
+                ofs << "BUS=" << b << "|" << cfg.name
+                    << "|" << cfg.more_me.my_channel_id << "|" << cfg.more_me.more_me_db << "|" << cfg.more_me.band_backing_db
+                    << "|" << cfg.dsp.hpf_hz << "|" << cfg.dsp.eq_gain_db[0] << "|" << cfg.dsp.eq_gain_db[1]
+                    << "|" << cfg.dsp.eq_gain_db[2] << "|" << cfg.dsp.eq_gain_db[3]
+                    << "|" << cfg.dsp.room_mix << "|" << cfg.dsp.limiter_ceiling_db
+                    << "|" << cfg.dsp.room_size << "\n";
+                for (const auto &s : cfg.sends) {
+                    ofs << "SEND=" << b << "|" << s.channel_id << "|" << s.gain_db << "|" << s.pan
+                        << "|" << static_cast<unsigned>(s.mute) << "\n";
+                }
+            }
+            ofs.flush();
+            if (!ofs.good()) return false;
+        }
+        std::filesystem::rename(tmp, target, ec);
+        if (ec) {
+            std::filesystem::copy_file(tmp, target, std::filesystem::copy_options::overwrite_existing, ec);
+            std::error_code rm_ec;
+            std::filesystem::remove(tmp, rm_ec);
+            if (ec) return false;
+        }
+        return true;
     }
 
     bool load_iemshow(const std::string &path) {
-        std::ifstream ifs(path);
+        if (path.empty()) return false;
+        std::ifstream ifs = lanvid::fs::open_ifstream_utf8(path, std::ios::in | std::ios::binary);
         if (!ifs.is_open()) return false;
         std::string line;
-        if (!std::getline(ifs, line) || line.rfind("CHRONO_IEM_SHOW_V2", 0) != 0) return false;
+        if (!std::getline(ifs, line)) return false;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("CHRONO_IEM_SHOW_V2", 0) != 0) return false;
         for (auto &b : buses) b.sends.clear();
 
         while (std::getline(ifs, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
             if (line.rfind("SHOW=", 0) == 0) {
                 show_name = line.substr(5);
             } else if (line.rfind("BUS=", 0) == 0) {
@@ -294,6 +331,12 @@ struct IemShowState {
             }
         }
         return true;
+    }
+
+    void capture_from_server(const ChronoIemServer &srv) noexcept {
+        for (uint32_t b = 0u; b < CMON2_MAX_BUSES; ++b) {
+            buses[b].dsp = srv.bus_dsp(static_cast<uint8_t>(b)).cfg;
+        }
     }
 
     void apply_to_server(ChronoIemServer &srv) const noexcept {

@@ -48,7 +48,10 @@ endif()
 # Studio Hub UI Library & Executable + Headless Daemon
 add_library(chrono_iem_hub_lib STATIC apps/hub/chronoiem_hub_ui.cpp)
 target_link_libraries(chrono_iem_hub_lib PUBLIC chrono_iem)
-target_include_directories(chrono_iem_hub_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/apps/hub)
+target_include_directories(chrono_iem_hub_lib PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/apps/hub
+    ${CMAKE_CURRENT_SOURCE_DIR}/../sdk-win64/include
+)
 target_compile_options(chrono_iem_hub_lib PRIVATE ${IEM_WARN})
 
 add_executable(ChronoIEM_Hub apps/hub/chronoiem_hub_main.cpp)
@@ -56,7 +59,7 @@ target_link_libraries(ChronoIEM_Hub PRIVATE chrono_iem_hub_lib)
 target_compile_options(ChronoIEM_Hub PRIVATE ${IEM_WARN})
 if(WIN32)
     target_sources(ChronoIEM_Hub PRIVATE assets/icons/ChronoIEM_Hub.rc)
-    target_link_libraries(ChronoIEM_Hub PRIVATE d2d1 dwrite user32 gdi32)
+    target_link_libraries(ChronoIEM_Hub PRIVATE d2d1 dwrite user32 gdi32 shell32 ole32 uuid)
 endif()
 
 add_executable(chrono_iemd apps/hub/chrono_iemd_main.cpp)
@@ -92,6 +95,11 @@ add_executable(test_iem_shm_bridge_and_session_persistence tests/test_iem_shm_br
 target_link_libraries(test_iem_shm_bridge_and_session_persistence PRIVATE chrono_iem_hub_lib)
 target_compile_options(test_iem_shm_bridge_and_session_persistence PRIVATE ${IEM_WARN})
 add_test(NAME test_iem_shm_bridge_and_session_persistence COMMAND test_iem_shm_bridge_and_session_persistence)
+
+add_executable(test_iem_cyrillic_paths_and_zero_cwd_writes tests/test_iem_cyrillic_paths_and_zero_cwd_writes.cpp)
+target_link_libraries(test_iem_cyrillic_paths_and_zero_cwd_writes PRIVATE chrono_iem_hub_lib)
+target_compile_options(test_iem_cyrillic_paths_and_zero_cwd_writes PRIVATE ${IEM_WARN})
+add_test(NAME test_iem_cyrillic_paths_and_zero_cwd_writes COMMAND test_iem_cyrillic_paths_and_zero_cwd_writes)
 
 if(WIN32)
     add_test(NAME check_iem_license_imports_and_privacy

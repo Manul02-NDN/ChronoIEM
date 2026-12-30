@@ -29,6 +29,7 @@ foreach ($f in $srcFiles) {
 # 2. Check DLL imports via dumpbin /dependents (strictly OS system DLLs only!)
 $allowedDlls = @(
     'KERNEL32.dll','WS2_32.dll','qwave.dll','QWAVE.dll',
+    'SHELL32.dll','ole32.dll',
     'VCRUNTIME140.dll','VCRUNTIME140_1.dll','MSVCP140.dll',
     'ucrtbase.dll','api-ms-win-crt-runtime-l1-1-0.dll',
     'api-ms-win-crt-heap-l1-1-0.dll','api-ms-win-crt-math-l1-1-0.dll',
