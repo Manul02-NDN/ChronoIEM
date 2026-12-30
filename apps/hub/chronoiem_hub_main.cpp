@@ -406,6 +406,15 @@ int main(int argc, char **argv) {
     st.hwnd = hwnd;
     st.ui.set_file_action_handler([&st](const std::string &act) { st.handle_file_action(act); });
     if (hwnd) {
+        if (HMODULE dwm = LoadLibraryW(L"dwmapi.dll")) {
+            using DwmSetFn = HRESULT(WINAPI *)(HWND, DWORD, LPCVOID, DWORD);
+            if (auto fn = reinterpret_cast<DwmSetFn>(GetProcAddress(dwm, "DwmSetWindowAttribute"))) {
+                BOOL dark = TRUE;
+                fn(hwnd, 20u /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
+                fn(hwnd, 19u /* Win10 fallback */, &dark, sizeof(dark));
+            }
+            FreeLibrary(dwm);
+        }
         ::DragAcceptFiles(hwnd, TRUE);
         if (h_icon_big) SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(h_icon_big));
         if (h_icon_sm)  SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(h_icon_sm));
