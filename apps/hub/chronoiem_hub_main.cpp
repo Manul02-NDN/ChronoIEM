@@ -276,6 +276,16 @@ struct HubWinState {
 };
 
 LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_GETMINMAXINFO) {
+        auto *mmi = reinterpret_cast<MINMAXINFO *>(lp);
+        if (mmi) {
+            RECT min_rc{ 0, 0, 980, 640 };
+            ::AdjustWindowRectEx(&min_rc, WS_OVERLAPPEDWINDOW, FALSE, 0);
+            mmi->ptMinTrackSize.x = min_rc.right - min_rc.left;
+            mmi->ptMinTrackSize.y = min_rc.bottom - min_rc.top;
+        }
+        return 0;
+    }
     auto *st = reinterpret_cast<HubWinState *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     if (msg == WM_CREATE) {
         auto *cs = reinterpret_cast<CREATESTRUCTW *>(lp);
