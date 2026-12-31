@@ -45,12 +45,24 @@ if(WIN32)
     target_link_libraries(chrono_iem PUBLIC ws2_32 qwave)
 endif()
 
+set(_LV_SDK_INC "${CMAKE_CURRENT_SOURCE_DIR}/../sdk-win64/include")
+foreach(_cand
+    "${LANVID_SDK_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../sdk-win64/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../lanvid/sdk/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk/include")
+    if(NOT _cand STREQUAL "/include" AND EXISTS "${_cand}/lanvid/fs_utf8.hpp")
+        set(_LV_SDK_INC "${_cand}")
+        break()
+    endif()
+endforeach()
+
 # Studio Hub UI Library & Executable + Headless Daemon
 add_library(chrono_iem_hub_lib STATIC apps/hub/chronoiem_hub_ui.cpp)
 target_link_libraries(chrono_iem_hub_lib PUBLIC chrono_iem)
 target_include_directories(chrono_iem_hub_lib PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/apps/hub
-    ${CMAKE_CURRENT_SOURCE_DIR}/../sdk-win64/include
+    ${_LV_SDK_INC}
 )
 target_compile_options(chrono_iem_hub_lib PRIVATE ${IEM_WARN})
 
