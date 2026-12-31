@@ -43,8 +43,8 @@ int main() {
     chrono::iem::PolyphaseAsrc32 a32;
     chrono::iem::PolyphaseAsrc8  a8;
     for (int i = 0; i < 64; ++i) {
-        const float l = std::sinf(static_cast<float>(i) * 0.17f) * 0.8f;
-        const float r = std::cosf(static_cast<float>(i) * 0.23f) * 0.7f;
+        const float l = std::sin(static_cast<float>(i) * 0.17f) * 0.8f;
+        const float r = std::cos(static_cast<float>(i) * 0.23f) * 0.7f;
         a32.push_sample_rt(l, r);
         a8.push_sample_rt(l, r);
     }
@@ -90,7 +90,7 @@ int main() {
     std::vector<const float *> ip(32u, nullptr);
     for (uint32_t c = 0u; c < 32u; ++c) {
         for (uint32_t i = 0u; i < kN; ++i) {
-            in_bufs[c][i] = std::sinf(static_cast<float>(i + c * 7u) * 0.13f) * 0.25f;
+            in_bufs[c][i] = std::sin(static_cast<float>(i + c * 7u) * 0.13f) * 0.25f;
         }
         ip[c] = in_bufs[c].data();
     }
