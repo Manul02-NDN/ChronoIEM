@@ -94,7 +94,7 @@ foreach(t
     test_arch03b_simd_cpuid_equivalence)
     add_executable(${t} tests/${t}.cpp)
     target_link_libraries(${t} PRIVATE chrono_iem)
-    target_compile_options(${t} PRIVATE ${IEM_WARN})
+    target_compile_options(${t} PRIVATE ${IEM_WARN} $<$<CXX_COMPILER_ID:GNU>:-Wno-mismatched-new-delete>)
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
@@ -105,7 +105,7 @@ add_test(NAME test_iem_qrcode_and_hub_ui_audit COMMAND test_iem_qrcode_and_hub_u
 
 add_executable(test_iem_shm_bridge_and_session_persistence tests/test_iem_shm_bridge_and_session_persistence.cpp)
 target_link_libraries(test_iem_shm_bridge_and_session_persistence PRIVATE chrono_iem_hub_lib)
-target_compile_options(test_iem_shm_bridge_and_session_persistence PRIVATE ${IEM_WARN})
+target_compile_options(test_iem_shm_bridge_and_session_persistence PRIVATE ${IEM_WARN} $<$<CXX_COMPILER_ID:GNU>:-Wno-mismatched-new-delete>)
 add_test(NAME test_iem_shm_bridge_and_session_persistence COMMAND test_iem_shm_bridge_and_session_persistence)
 
 add_executable(test_iem_cyrillic_paths_and_zero_cwd_writes tests/test_iem_cyrillic_paths_and_zero_cwd_writes.cpp)
