@@ -1,50 +1,48 @@
-# ChronoIEM v2.3.0 — Sovereign Ultra-Low-Latency (< 5 ms) Wi-Fi Stage IEM System
+# ChronoIEM `v2.4.0` — Персональний Сценічний Wi-Fi Моніторинг Музикантів (`< 5 мс`, `CMON2`)
 
-**ChronoIEM** is a 100% sovereign, MIT-licensed, zero-dependency personal In-Ear Monitoring (IEM) system over standard Wi-Fi 6 / 6E for Android and iOS smartphones. Designed for live concerts, churches, broadcast studios, and rehearsal stages, ChronoIEM achieves **~4.0 ms End-to-End latency** on dedicated Wi-Fi 6 stage APs with **0 algorithmic lookahead**, **0 RT heap allocations (`rt_alloc == 0`)**, and **0 third-party libraries**.
+[![Suite Release](https://img.shields.io/badge/LanVid_Suite-v6.5.0-0A84FF?style=flat-square&logo=github)](https://github.com/Manul02-NDN/lanvid/releases/latest)
+[![Android APK](https://img.shields.io/badge/Android_APK-ChronoIEM_Monitor-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/Manul02-NDN/lanvid/releases/latest/download/ChronoIEM-Monitor-latest.apk)
+[![ChronoOS Server](https://img.shields.io/badge/ChronoOS-v2.4.0-2EA043?style=flat-square)](https://github.com/Manul02-NDN/ChronoOS/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-## Key Capabilities
-- **CMON2 Turbo Wire Protocol (`UDP :50220` Audio / `:50221` Control):**
-  - `0.50 ms` (`24 samples @ 48 kHz`) frames with in-packet **Twin-Tail** (`T-1`, `T-2` stateless ADPCM recovery) inside single `<= 376 B` Wi-Fi 6 OFDMA datagrams (`0` extra recovery packets).
-  - **Windows QoS2 (`qwave.dll` WMM `AC_VO`, `DSCP EF 46`)** and Linux `SO_PRIORITY=6 / IP_TOS=0xB8`.
-  - **Quasi-TDMA Micro-Staggering (`+60 µs` per bus)** across up to 16 simultaneous musicians (`256×16` AVX2 FMA matrix in `55.9 µs` on Xeon E5-2670 v3 / `72.7 µs` on desktop x64).
-- **Live Radio & Acoustic Telemetry:**
-  - **ChronoAnchor `Min-RTT / 2` Radio Clock** (64-sample sliding window rejecting asymmetric Wi-Fi return jitter; `< 0.01 ms` estimation error).
-  - **Acoustic / Mic Chirp Loopback** (`1..12 kHz`, `15 ms` logarithmic chirp + sub-sample parabolic cross-correlator).
-- **Pure-MIT Mobile Clients (`0` External SDKs / JARs / CocoaPods):**
-  - **Android (`ChronoIEM-Monitor-v2.3.0.apk`, `320.6 KiB`):** Direct `<aaudio/AAudio.h>` `AAUDIO_SHARING_MODE_EXCLUSIVE` + `MMAP` (`isMMapUsed = 1`), `1× framesPerBurst`, `WIFI_MODE_FULL_LOW_LATENCY`, `MediaPlayback` Foreground Service, 120 FPS pure `Canvas` 4-tab stage UI (`Connect`, `More Me`, `Full Mixer`, `My Ear FX`).
-  - **iOS (`mobile/ios/`):** Direct `AudioUnit (RemoteIO)` 32/64-sample callback + `SwiftUI` 4-tab UI + `project.yml` (XcodeGen) + `PrivacyInfo.xcprivacy`.
-- **Desktop Hub (`ChronoIEM_Hub.exe`) & Server Daemon (`chrono_iemd`):**
-  - Built-in sovereign MIT QR code pairing (`chronoiem://<ip>:50220?ctrl=50221&bus=1&key=<hex>&profile=turbo5`).
-  - Non-invasive Read-Only 256-ch Studio Shared Memory Bridge (`Local\ChronoIEM_Input256_v2`) + persistent `.iemshow` show files.
+> **English Summary:** **ChronoIEM v2.4.0** (integrated into **LanVid & CrossLink Studio Suite v6.5.0** and **ChronoOS v2.4.0**) is a 100% sovereign, MIT-licensed, zero-dependency personal In-Ear Monitoring (IEM) system over standard Wi-Fi 6 / 6E for Android (`AAudio EXCLUSIVE MMAP`) and iOS (`RemoteIO AudioUnit`) smartphones. Achieves **~4.0 ms end-to-end latency** on dedicated stage Wi-Fi 6 APs with `0` algorithmic lookahead, `0` RT heap allocations (`rt_alloc == 0`), server-side `0-sample` per-musician DSP (3-band EQ, Compressor, Room Reverb, Stereo Width, Hearing Guard Limiter), and instant QR / PIN stage pairing across 16 stereo buses.
 
-## Verified Hardware Measurements (`v2.3.0-iem-certified`)
+**ChronoIEM `v2.4.0`** — повністю відкрита (`100% MIT`, без сторонніх бібліотек і пропрієтарних SDK) система персонального вушного моніторингу музикантів через стандартний Wi-Fi 6 / 6E для смартфонів Android та iOS, десктопного хаба `ChronoIEM_Hub` і виділеного аудіосервера [`ChronoOS v2.4.0`](https://github.com/Manul02-NDN/ChronoOS). Передає на смартфон музиканта вже зведений сервером персональний стереомікс із нульовою алгоритмічною затримкою DSP.
 
-| Platform / Mode | Sharing / MMAP | Burst / Buf | HW DAC | Air (`Min-RTT/2`) | Playout + Frame | True E2E | XRUNs |
-|---|---|---|---|---|---|---|---|
-| **Pixel 8 Pro (`48 kHz` Turbo, Stage AP budget)** | `EXCLUSIVE` / `MMAP=1` | `96 / 96` (`2.0 ms`) | `2.00–2.09 ms` | `0.75 ms` (dedicated AP) | `0.75 + 0.50 ms` | **`4.00–4.09 ms`** | **`0`** (`60,000/60,000` pkts) |
-| **Pixel 8 Pro (`48 kHz` Turbo, Live Home Wi-Fi AP)** | `EXCLUSIVE` / `MMAP=1` | `96 / 96` (`2.0 ms`) | `1.98–2.07 ms` | **`2.49–3.38 ms`** (`hb_ok=80`, `p95=30–36 ms`) | `0.75 + 0.50 ms` | **`5.74–6.31 ms`** | **`0`** |
-| **Pixel 8 Pro (`96 kHz` MMAP DAC)** | `EXCLUSIVE` / `MMAP=1` | `192 / 576` (`6.0 ms`) | `5.86–6.04 ms` | `0.75 ms` | `0.75 + 0.50 ms` | `7.86–8.04 ms` | **`0`** |
-| **Pixel 8 Pro (`8-Bus Quasi-TDMA`, `16,000 pkt/s`)** | `EXCLUSIVE` / `MMAP=1` | `96 / 96` (`2.0 ms`) | `1.90–2.55 ms` | **`3.10–3.23 ms`** (`hb_ok=166`) | `0.75 + 0.50 ms` | **`6.30–7.03 ms`** | **`0`** (`240,000` total pkts) |
-| **96 kHz DAC Upsample ASRC (`48k -> 96k` Sim)** | `Direct-in-Callback` | `96 @ 96k` (`1.0 ms`) | `1.00 ms` | `0.60 ms` | `0.50 + 0.50 ms` | **`2.60 ms`** | `THD+N = 90.37 dB`, `rt_alloc = 0` |
+---
 
-> **Hardware Finding on Google Pixel 8 Pro (Tensor G3):** `48 kHz EXCLUSIVE MMAP` achieves `1× burst = 96 frames (2.00 ms)` hardware DAC latency, whereas `96 kHz EXCLUSIVE MMAP` forces `3× burst = 576 frames (6.00 ms)`. Therefore `48 kHz` is the default on Pixel devices, while `--ei dac_rate 96000` remains available for Qualcomm/Exynos devices that halve DAC latency at 96 kHz.
+## Завантаження готових клієнтів (`Suite v6.5.0`)
 
-## Quick Start: Musician QR Pairing
-1. Launch `ChronoIEM_Hub.exe` on the FOH/Studio host (or `chrono_iemd` on the ChronoOS Xeon server).
-2. Select a musician card (`IEM 1..16`) to display its HMAC-authenticated QR code.
-3. Open **ChronoIEM Monitor** on the musician's smartphone (wired USB-C / Lightning IEM headphones recommended; Bluetooth triggers an automatic latency warning).
-4. Scan the QR code (or connect via LAN IP + Bus ID) to start monitoring with personal `More Me`, `4-Band ChronoQ-IEM`, and `Hearing Guard (-1 dBFS)`.
+- **Android клієнт музиканта (`.apk`):** **[`ChronoIEM-Monitor-latest.apk`](https://github.com/Manul02-NDN/lanvid/releases/latest/download/ChronoIEM-Monitor-latest.apk)**
+- **Десктопний хаб Windows x64 (`ChronoIEM_Hub.exe` + `chrono_iemd.exe`):** **[`LanVid-Suite-Windows-x64-Setup.exe`](https://github.com/Manul02-NDN/lanvid/releases/latest/download/LanVid-Suite-Windows-x64-Setup.exe)**
+- **macOS (`arm64`) / Linux (`x86_64`):** **[`LanVid-Suite-macOS.pkg`](https://github.com/Manul02-NDN/lanvid/releases/latest/download/LanVid-Suite-macOS.pkg)** · **[`lanvid-suite_amd64.deb`](https://github.com/Manul02-NDN/lanvid/releases/latest/download/lanvid-suite_amd64.deb)**
+- **Виділений сервер `ChronoOS v2.4.0` (вбудовані 16 шин IEM + QR на `:8080` і в `ChronoControl`):** **[`chrono_os_installer.iso`](https://github.com/Manul02-NDN/ChronoOS/releases/latest/download/chrono_os_installer.iso)**
 
-## Build & Certification (`12 / 12 ctest PASS`)
+---
+
+## Архітектура та переваги
+
+- **Протокол `CMON2 Turbo` (`UDP :50220` Аудіо / `:50221` Керування):**
+  - Надкороткі фрейми **`0.50 мс`** (`24 семпли @ 48 кГц`) із безпакетним відновленням втрат **`Twin-Tail` (`T-1`, `T-2`)** усередині однієї компактної дейтаграми `<= 376 B` (ідеально для Wi-Fi 6 OFDMA).
+  - Апаратне маркування трафіку `DSCP EF 46` / `WMM AC_VO` (Windows `qwave.dll` QoS2 та Linux `SO_PRIORITY=6`) і мікрорознесення **`Quasi-TDMA` (`+60 мкс` на шину)** для одночасної роботи до **16 музикантів**.
+- **Серверний мікс + `0-sample` DSP на кожній із 16 стереошин:**
+  - Смартфон керує рівнями всіх каналів/стемів (`More Me`, групи, панорама) та власним 0-семпловим DSP-ланцюгом на сервері (3-смуговий еквалайзер, компресор, сценічна реверберація кімнати, стереоширина `0..200%`, захисний лімітер слуху `-1 dBFS`), отримуючи по повітрю лише 1 готову стереопару з мінімальним навантаженням на радіоефір і батарею.
+- **Легка сценічна авторизація (QR / PIN / Tap-to-Request):**
+  - Миттєве підключення скануванням QR-коду з екрана `ChronoIEM_Hub`, вебконсолі `ChronoOS :8080` або пульта `ChronoControl` із криптографічною прив'язкою шини `HMAC-SHA256-64`.
+- **Чисті нативні клієнти:**
+  - **Android:** прямий `<aaudio/AAudio.h>` `AAUDIO_SHARING_MODE_EXCLUSIVE` + `MMAP`, `WIFI_MODE_FULL_LOW_LATENCY`, урахування системних вирізів екрана (`WindowInsets` / Safe Area), 120 Гц UI.
+  - **iOS:** прямий `AudioUnit (RemoteIO)` 32/64-семпловий колбек + `SwiftUI`.
+  - **Desktop (`ChronoIEM_Hub`):** спільна пам'ять `Local\ChronoIEM_Input256_v2` із `BroadcastDAW` / `CrossLink`, підтримка `lanvid::fs` UTF-16 для кириличних шоу-файлів `.iemshow` та автоматичне приглушення (ducking) при виклику режисера з `LanVid Intercom`.
+
+---
+
+## Збірка та сертифікаційні тести (`12 / 12 ctest PASS`)
+
 ```powershell
-# Desktop Hub, Server Library & 12 Certification Tests
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
+cmake --build build --config Release --parallel
 ctest --test-dir build --output-on-failure
-
-# Offline Pure-MIT Android APK (0 Gradle/Maven downloads)
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_android_apk.ps1
 ```
 
-## License
-100% **MIT License**. Zero third-party dependencies.
+## Ліцензія
+100% **[MIT License](LICENSE)**.
