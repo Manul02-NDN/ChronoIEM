@@ -1,22 +1,22 @@
 # ChronoIEM `v2.4.0` — Персональний Сценічний Wi-Fi Моніторинг Музикантів (`< 5 мс`, `CMON2`)
 
-[![Suite Release](https://img.shields.io/badge/LanVid_Suite-v6.5.0-0A84FF?style=flat-square&logo=github)](https://github.com/Manul02-NDN/lanvid/releases/latest)
+[![Suite Release](https://img.shields.io/badge/LanVid_Suite-v6.5.1-0A84FF?style=flat-square&logo=github)](https://github.com/Manul02-NDN/lanvid/releases/latest)
 [![Android APK](https://img.shields.io/badge/Android_APK-ChronoIEM_Monitor-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/Manul02-NDN/lanvid/releases/latest/download/ChronoIEM-Monitor-latest.apk)
-[![ChronoOS Server](https://img.shields.io/badge/ChronoOS-v2.4.0-2EA043?style=flat-square)](https://github.com/Manul02-NDN/ChronoOS/releases/latest)
+[![ChronoOS Server](https://img.shields.io/badge/ChronoOS-v2.4.1-2EA043?style=flat-square)](https://github.com/Manul02-NDN/ChronoOS/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-> **English Summary:** **ChronoIEM v2.4.0** (integrated into **LanVid & CrossLink Studio Suite v6.5.0** and **ChronoOS v2.4.0**) is a 100% sovereign, MIT-licensed, zero-dependency personal In-Ear Monitoring (IEM) system over standard Wi-Fi 6 / 6E for Android (`AAudio EXCLUSIVE MMAP`) and iOS (`RemoteIO AudioUnit`) smartphones. Achieves **~4.0 ms end-to-end latency** on dedicated stage Wi-Fi 6 APs with `0` algorithmic lookahead, `0` RT heap allocations (`rt_alloc == 0`), server-side `0-sample` per-musician DSP (3-band EQ, Compressor, Room Reverb, Stereo Width, Hearing Guard Limiter), and instant QR / PIN stage pairing across 16 stereo buses.
+> **English Summary:** **ChronoIEM v2.4.0** (integrated into **LanVid & CrossLink Studio Suite v6.5.1** and **ChronoOS v2.4.1**) is a 100% sovereign, MIT-licensed, zero-dependency personal In-Ear Monitoring (IEM) system over standard Wi-Fi 6 / 6E for Android (`AAudio EXCLUSIVE MMAP`) and iOS (`RemoteIO AudioUnit`) smartphones. Achieves **~4.0 ms end-to-end latency** on dedicated stage Wi-Fi 6 APs with `0` algorithmic lookahead, `0` RT heap allocations (`rt_alloc == 0`), server-side `0-sample` per-musician DSP (3-band EQ, Compressor, Room Reverb, Stereo Width, Hearing Guard Limiter), and instant QR / PIN stage pairing across 16 stereo buses.
 
-**ChronoIEM `v2.4.0`** — повністю відкрита (`100% MIT`, без сторонніх бібліотек і пропрієтарних SDK) система персонального вушного моніторингу музикантів через стандартний Wi-Fi 6 / 6E для смартфонів Android та iOS, десктопного хаба `ChronoIEM_Hub` і виділеного аудіосервера [`ChronoOS v2.4.0`](https://github.com/Manul02-NDN/ChronoOS). Передає на смартфон музиканта вже зведений сервером персональний стереомікс із нульовою алгоритмічною затримкою DSP.
+**ChronoIEM `v2.4.0`** — повністю відкрита (`100% MIT`, без сторонніх бібліотек і пропрієтарних SDK) система персонального вушного моніторингу музикантів через стандартний Wi-Fi 6 / 6E для смартфонів Android та iOS, десктопного хаба `ChronoIEM_Hub` і виділеного аудіосервера [`ChronoOS v2.4.1`](https://github.com/Manul02-NDN/ChronoOS). Передає на смартфон музиканта вже зведений сервером персональний стереомікс із нульовою алгоритмічною затримкою DSP.
 
 ---
 
-## Завантаження готових клієнтів (`Suite v6.5.0`)
+## Завантаження готових клієнтів (`Suite v6.5.1`)
 
 - **Android клієнт музиканта (`.apk`):** **[`ChronoIEM-Monitor-latest.apk`](https://github.com/Manul02-NDN/lanvid/releases/latest/download/ChronoIEM-Monitor-latest.apk)**
 - **Десктопний хаб Windows x64 (`ChronoIEM_Hub.exe` + `chrono_iemd.exe`):** **[`LanVid-Suite-Windows-x64-Setup.exe`](https://github.com/Manul02-NDN/lanvid/releases/latest/download/LanVid-Suite-Windows-x64-Setup.exe)**
 - **macOS (`arm64`) / Linux (`x86_64`):** **[`LanVid-Suite-macOS.pkg`](https://github.com/Manul02-NDN/lanvid/releases/latest/download/LanVid-Suite-macOS.pkg)** · **[`lanvid-suite_amd64.deb`](https://github.com/Manul02-NDN/lanvid/releases/latest/download/lanvid-suite_amd64.deb)**
-- **Виділений сервер `ChronoOS v2.4.0` (вбудовані 16 шин IEM + QR на `:8080` і в `ChronoControl`):** **[`chrono_os_installer.iso`](https://github.com/Manul02-NDN/ChronoOS/releases/latest/download/chrono_os_installer.iso)**
+- **Виділений сервер `ChronoOS v2.4.1` (вбудовані 16 шин IEM + QR на `:8080` і в `ChronoControl`):** **[`chrono_os_installer.iso`](https://github.com/Manul02-NDN/ChronoOS/releases/latest/download/chrono_os_installer.iso)**
 
 ---
 
